@@ -1,5 +1,5 @@
 {
-	"$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+	"$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
 	"assist": {
 		"enabled": true,
 		"actions": {
@@ -547,7 +547,23 @@
 				"noNonScalableViewport": "error",
 				"noPseudoElementInFunctionalPseudoClass": "error",
 				"noObsoleteTags": "error",
-				"noInvalidFileInputAccept": "error"
+				"noInvalidFileInputAccept": "error",
+
+				"noConvexDuplicateIndexes": "off",
+				"noConvexOldRegisteredFunctionSyntax": "off",
+				"noConvexProcessEnv": "off",
+				"noConvexQueryFilter": "off",
+				"noConvexTimeOrRandomInQueries": "off",
+				"noConvexTopOfHourCrons": "off",
+				"noDuplicateExports": "off",
+				"noTailwindLegacyImportant": "off",
+				"noTanstackQueryUnstableDeps": "off",
+				"noUselessReExportAll": "off",
+				"noVueComputedPropertyCall": "off",
+				"useConvexAccessControl": "off",
+				"useConvexArgsValidator": "off",
+				"useConvexExplicitTableIds": "off",
+				"useTanstackQueryQueryOptions": "off"
 			},
 			"style": {
 				"preset": "recommended",
