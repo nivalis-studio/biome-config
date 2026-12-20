@@ -1,6 +1,6 @@
 {
 	"name": "@nivalis/biome-config",
-	"version": "2.6.10",
+	"version": "2.6.11",
 	"description": "Configuration for biome",
 	"main": "./biome.json",
 	"license": "MIT",
