@@ -110,7 +110,12 @@ test('report suggests what to do with each rule', () => {
       }),
       record('o/b', 1, { overrides: [off, done], suppressions: [ignored] }),
       record('o/a', 2, {
-        diagnostics: [hit('g/caught')],
+        diagnostics: [hit('g/caught'), hit('g/unfixed')],
+        ref: 'refs/pull/7/merge',
+        pullRequest: '7',
+      }),
+      record('o/a', 1, {
+        diagnostics: [hit('g/unfixed')],
         ref: 'refs/pull/7/merge',
         pullRequest: '7',
       }),
@@ -124,6 +129,7 @@ test('report suggests what to do with each rule', () => {
   expect(rowOf(report, 'g/ignored')).toContain('often ignored');
   expect(rowOf(report, 'g/old')).toContain('open for 4+ weeks');
   expect(rowOf(report, 'g/caught')).toContain('Keep it');
+  expect(rowOf(report, 'g/unfixed')).toContain('| g/unfixed |  | 0 |');
   expect(rowOf(report, 'g/new')).toContain('| g/new |  | 1 |');
   expect(rowOf(report, 'g/gone')).toBeUndefined();
 });

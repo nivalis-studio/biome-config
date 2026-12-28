@@ -20,7 +20,7 @@ const table = (headers, rows) =>
         .map(cells => `| ${cells.join(' | ')} |`)
         .join('\n');
 
-const suggest = ({ caught, ignored, old, open, overridden }) => {
+const suggest = ({ fixed, ignored, old, open, overridden }) => {
   if (countRepos(overridden) >= MIN_REPOS) {
     return `Change it in the shared config: ${countRepos(overridden)} repos override it`;
   }
@@ -33,7 +33,7 @@ const suggest = ({ caught, ignored, old, open, overridden }) => {
     return `Turn it off or make it an error: open for ${OLD_WEEKS}+ weeks`;
   }
 
-  if (caught.size > 0 && open.length === 0 && ignored.length === 0) {
+  if (fixed.length > 0 && open.length === 0 && ignored.length === 0) {
     return 'Keep it: caught in PRs, then fixed';
   }
 
@@ -77,13 +77,20 @@ export const buildReport = (records, sharedRules, now = Date.now()) => {
       ),
     ),
   );
-  const caught = sorted
-    .filter(({ pullRequest }) => pullRequest)
-    .flatMap(({ diagnostics, pullRequest, repo }) =>
-      diagnostics
-        .filter(isRule)
-        .map(({ rule }) => ({ pr: `${repo}#${pullRequest}`, rule })),
-    );
+  const pullRequests = sorted.filter(({ pullRequest }) => pullRequest);
+  const lastRuns = new Map(
+    pullRequests.map(record => [
+      `${record.repo}#${record.pullRequest}`,
+      record,
+    ]),
+  );
+  const isFixed = (pr, rule) =>
+    lastRuns.get(pr).diagnostics.every(row => row.rule !== rule);
+  const caught = pullRequests.flatMap(({ diagnostics, pullRequest, repo }) =>
+    diagnostics
+      .filter(isRule)
+      .map(({ rule }) => ({ pr: `${repo}#${pullRequest}`, rule })),
+  );
 
   const rules = new Set(
     [...open, ...ignored, ...overridden, ...caught].map(({ rule }) => rule),
@@ -93,6 +100,7 @@ export const buildReport = (records, sharedRules, now = Date.now()) => {
       const of = rows => rows.filter(row => row.rule === rule);
       const signals = {
         caught: new Set(of(caught).map(({ pr }) => pr)),
+        fixed: of(caught).filter(({ pr }) => isFixed(pr, rule)),
         ignored: of(ignored),
         old: of(open).filter(({ repo }) => oldKeys.has(`${repo} ${rule}`)),
         open: of(open),
