@@ -1,6 +1,6 @@
 # @nivalis/biome-config
 
-Shared [Biome](https://biomejs.dev/) formatter, linter, and assist configuration used across the Nivalis projects. It encodes the conventions from `AGENTS.md` so every repo can stay in sync with a single dependency.
+Shared [Biome](https://biomejs.dev/) formatter, linter, and assist configuration used across the Nivalis projects. Every repo stays in sync through this single dependency.
 
 ## Features
 

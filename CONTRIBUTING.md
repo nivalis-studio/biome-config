@@ -24,8 +24,9 @@ The `prepare` script automatically installs Lefthook so local Git hooks can run 
 ## Required Checks
 - `pnpm lint` – runs `biome check` to validate formatting, lint rules, and schema.
 - `pnpm lint:fix` – runs `biome check --write` to apply safe fixes. Use it before committing to minimize review noise.
+- `pnpm test` – tests the insights scripts.
 
-Biome is strict (see `AGENTS.md` for the precise guidance), so please make sure:
+Biome is strict (see `biome.json` for the exact rules), so please make sure:
 - Imports use the `node:` protocol for built-ins and avoid barrels/namespaces.
 - Types are expressed with `type` aliases (no `interface`/`enum`).
 - Arrays use `Array<T>` and there are no non-null assertions or constructor parameter properties.
