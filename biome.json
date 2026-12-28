@@ -488,8 +488,6 @@
 				"noUnusedInstantiation": "error"
 			},
 			"nursery": {
-				"preset": "recommended",
-
 				"noUndeclaredClasses": "off",
 				"noUnusedClasses": "off",
 				"noMisusedPromises": "error",
