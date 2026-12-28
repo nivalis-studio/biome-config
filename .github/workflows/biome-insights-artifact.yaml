@@ -1,12 +1,12 @@
-name: Biome Insights Artifact
-# Reusable workflow that runs Biome, normalizes diagnostics, uploads artifacts,
-# and posts PR comments with errors on changed files.
+name: Biome
+# Reusable workflow: fails on Biome errors, shows them on the PR lines, and uploads
+# what `pnpm insights` studies. The file name stays because the caller repos use it.
 
 on:
   workflow_call:
     inputs:
       config-repository:
-        description: Repository that hosts normalizer scripts.
+        description: Repository that hosts the insights script.
         required: false
         type: string
         default: nivalis-studio/biome-config
@@ -16,20 +16,18 @@ on:
         type: string
         default: main
       shared-config-version:
-        description: Shared config version/hash used by caller repo.
+        description: Ignored. Kept because callers still pass it.
         required: false
         type: string
         default: ""
       local-config-hash:
-        description: Optional local config hash for drift tracking.
+        description: Ignored. Kept because callers may still pass it.
         required: false
         type: string
         default: ""
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: write
 
 jobs:
   artifact:
@@ -52,71 +50,34 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run Biome check JSON reporter
-        id: biome
-        continue-on-error: true
-        run: biome check --reporter=json --reporter-file="$RUNNER_TEMP/biome-raw.json" .
+      - name: Check
+        id: check
+        run: biome check --max-diagnostics=none --reporter=github .
 
-      - name: Checkout biome-config scripts
+      # The steps below only collect insights, so they never fail the job.
+      - name: Checkout insights script
+        if: ${{ !cancelled() && steps.check.outcome != 'skipped' }}
+        continue-on-error: true
         uses: actions/checkout@v7
         with:
           repository: ${{ inputs.config-repository }}
           ref: ${{ inputs.config-ref }}
           path: .nivalis-biome-config
+          persist-credentials: false
 
-      - name: Create output directory
-        run: mkdir -p .biome-insights
-
-      - name: Normalize diagnostics artifact
-        id: normalize
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
-          LOCAL_CONFIG_HASH: ${{ inputs.local-config-hash }}
-          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
-          SHARED_CONFIG_VERSION: ${{ inputs.shared-config-version }}
+      # Moved out of the repository first, so that Biome doesn't check it.
+      - name: Collect insights
+        if: ${{ !cancelled() && steps.check.outcome != 'skipped' }}
+        continue-on-error: true
         run: |
-          BIOME_VERSION=$(biome --version)
-          node .nivalis-biome-config/scripts/biome-insights/normalize.mjs \
-            --input "$RUNNER_TEMP/biome-raw.json" \
-            --output .biome-insights/biome-normalized.json \
-            --repo "${{ github.repository }}" \
-            --pr "$PR_NUMBER" \
-            --sha "${{ github.sha }}" \
-            --base-sha "$BASE_SHA" \
-            --run-id "${{ github.run_id }}" \
-            --timestamp "${{ github.run_started_at }}" \
-            --biome-version "$BIOME_VERSION" \
-            --shared-config-version "$SHARED_CONFIG_VERSION" \
-            --local-config-hash "$LOCAL_CONFIG_HASH"
+          mv .nivalis-biome-config "$RUNNER_TEMP/biome-config"
+          node "$RUNNER_TEMP/biome-config/scripts/insights/collect.mjs" "$RUNNER_TEMP/biome-insights.json"
 
-      - name: Upload normalized artifact
+      - name: Upload insights
+        if: ${{ !cancelled() && steps.check.outcome != 'skipped' }}
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: biome-insights-${{ github.repository_id }}-${{ github.run_id }}
-          path: ${{ github.workspace }}/.biome-insights/
-          if-no-files-found: warn
-
-      - name: Upsert PR summary comment for touched-file errors
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const { resolve } = require('node:path');
-            const scriptPath = resolve(
-              '.nivalis-biome-config/scripts/biome-insights/upsert-pr-comment.cjs',
-            );
-            const {
-              upsertBiomeChangedFilesComment,
-            } = require(scriptPath);
-
-            await upsertBiomeChangedFilesComment({
-              artifactPath: '.biome-insights/biome-normalized.json',
-              context,
-              core,
-              github,
-            });
-
-      - name: Fail when Biome reports diagnostics
-        if: steps.biome.outcome == 'failure'
-        run: exit 1
+          name: biome-insights
+          path: ${{ runner.temp }}/biome-insights.json
+          overwrite: true

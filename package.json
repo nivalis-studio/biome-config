@@ -17,8 +17,8 @@
 	"scripts": {
 		"lint": "biome check",
 		"lint:fix": "biome check --write",
-		"insights:normalize": "node ./scripts/biome-insights/normalize.mjs",
-		"insights:summary": "node ./scripts/biome-insights/summarize.mjs"
+		"insights": "node scripts/insights/index.mjs",
+		"test": "bun test"
 	},
 	"files": [
 		"absolute-imports.json",

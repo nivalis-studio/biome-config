@@ -76,17 +76,31 @@ Running `pnpm lint` fails on style or lint errors, while `pnpm lint:fix` auto-fo
 
 - `pnpm lint` – run Biome in check mode.
 - `pnpm lint:fix` – run Biome with `--write` to apply safe fixes.
-- `pnpm insights:normalize` – normalize `--reporter=json` output into a stable artifact.
-- `pnpm insights:summary` – aggregate normalized artifacts into markdown insights.
+- `pnpm insights` – download the insights of every repo and write one report.
+- `pnpm test` – test the insights scripts.
 - `pnpm prepare` – installs Lefthook so Git hooks can run Biome before you commit.
 
-## Cross-Repo Biome Insights
+## CI and insights
 
-This repository includes an artifact-first reusable GitHub workflow:
+`.github/workflows/biome-insights-artifact.yaml` is a reusable workflow. It fails on Biome errors and shows them on the PR lines:
 
-- `.github/workflows/biome-insights-artifact.yaml`
+```yaml
+name: Biome CI
 
-See `docs/biome-insights-artifact-first.md` for rollout details and artifact schema.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  biome:
+    uses: nivalis-studio/biome-config/.github/workflows/biome-insights-artifact.yaml@main
+```
+
+Each run also uploads a `biome-insights` artifact, used to decide which rules to change here. It holds the diagnostics, the `biome-ignore` comments, the rules the repo overrides, and how often a few disabled rules would have fired (`CANDIDATES` in `scripts/insights/collect.mjs`).
+
+`pnpm insights` downloads the artifacts of every repo with your `gh` login and writes `.biome-insights/report.md`. GitHub deletes artifacts after 90 days, so run it at least that often: it keeps what it downloads. The report quotes private repos, so `.biome-insights` stays out of git.
 
 ## Publishing
 
