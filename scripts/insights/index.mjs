@@ -75,6 +75,7 @@ const records = await Promise.all(
 if (records.length === 0) {
   console.warn('No insights yet. Repos send them on their next push.');
 } else {
-  await writeFile(`${DATA}/report.md`, buildReport(records));
+  const { linter } = JSON.parse(await readFile('biome.json', 'utf8'));
+  await writeFile(`${DATA}/report.md`, buildReport(records, linter.rules));
   console.warn(`${records.length} runs. Report: ${DATA}/report.md`);
 }

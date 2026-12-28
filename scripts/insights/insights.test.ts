@@ -99,25 +99,28 @@ export const key = process.env.KEY;
 test('report suggests what to do with each rule', () => {
   const ignored = { line: 1, path: 'a.ts', reason: '.', rule: 'g/ignored' };
   const off = { level: 'off', rule: 'g/overridden', scope: 'all files' };
+  const done = { ...off, rule: 'g/shared' };
   const report = buildReport(
     [
       record('o/a', 40, { diagnostics: [hit('g/old'), hit('g/gone')] }),
       record('o/a', 1, {
         diagnostics: [hit('g/old'), hit('g/new')],
-        overrides: [off],
+        overrides: [off, done],
         suppressions: [ignored, ignored],
       }),
-      record('o/b', 1, { overrides: [off], suppressions: [ignored] }),
+      record('o/b', 1, { overrides: [off, done], suppressions: [ignored] }),
       record('o/a', 2, {
         diagnostics: [hit('g/caught')],
         ref: 'refs/pull/7/merge',
         pullRequest: '7',
       }),
     ],
+    { g: { shared: { level: 'off' } } },
     NOW,
   );
 
   expect(rowOf(report, 'g/overridden')).toContain('2 repos override it');
+  expect(rowOf(report, 'g/shared')).toBeUndefined();
   expect(rowOf(report, 'g/ignored')).toContain('often ignored');
   expect(rowOf(report, 'g/old')).toContain('open for 4+ weeks');
   expect(rowOf(report, 'g/caught')).toContain('Keep it');
@@ -132,6 +135,7 @@ test('trend counts the last run of each week, not every run', () => {
       record('o/a', 8, { diagnostics: [hit('g/x')] }),
       record('o/a', 0, {}),
     ],
+    { g: { shared: { level: 'off' } } },
     NOW,
   );
 

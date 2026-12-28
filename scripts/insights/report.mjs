@@ -40,7 +40,14 @@ const suggest = ({ caught, ignored, old, open, overridden }) => {
   return '';
 };
 
-export const buildReport = (records, now = Date.now()) => {
+const matchesShared = ({ level, rule, scope }, sharedRules) => {
+  const [group, name] = rule.split('/');
+  const shared = sharedRules[group]?.[name];
+
+  return scope === 'all files' && level === (shared?.level ?? shared);
+};
+
+export const buildReport = (records, sharedRules, now = Date.now()) => {
   const sorted = records.toSorted((left, right) => time(left) - time(right));
   const pushes = Object.groupBy(
     sorted.filter(({ ref }) => ref === 'refs/heads/main'),
@@ -60,7 +67,9 @@ export const buildReport = (records, now = Date.now()) => {
 
   const open = collect('diagnostics').filter(isRule);
   const ignored = collect('suppressions').filter(isRule);
-  const overridden = collect('overrides');
+  const overridden = collect('overrides').filter(
+    row => !matchesShared(row, sharedRules),
+  );
   const oldKeys = new Set(
     repos.flatMap(repo =>
       (mainAt(repo, now - OLD_WEEKS * WEEK)?.diagnostics ?? []).map(
