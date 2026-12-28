@@ -95,7 +95,10 @@
 			"!!**/__snapshots__",
 			"!**/components.d.ts",
 			"!.entire",
-			"!.opencode"
+			"!.opencode",
+			"!**/.agents",
+			"!**/.claude",
+			"!**/skills-lock.json"
 		]
 	},
 	"graphql": {
@@ -826,6 +829,19 @@
 					"suspicious": {
 						"noConsole": "off",
 						"noExplicitAny": "off"
+					},
+					"style": {
+						"noMagicNumbers": "off"
+					}
+				}
+			}
+		},
+		{
+			"includes": ["**/json-ld.tsx"],
+			"linter": {
+				"rules": {
+					"security": {
+						"noDangerouslySetInnerHtml": "off"
 					}
 				}
 			}
