@@ -11,7 +11,13 @@ permissions:
   packages: write
 
 jobs:
+  check:
+    uses: ./.github/workflows/ci.yaml
+    permissions:
+      contents: read
+
   publish:
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
