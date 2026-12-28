@@ -21,6 +21,7 @@
 		"insights:summary": "node ./scripts/biome-insights/summarize.mjs"
 	},
 	"files": [
+		"absolute-imports.json",
 		"biome.json"
 	],
 	"keywords": [

@@ -1,0 +1,19 @@
+{
+	"linter": {
+		"rules": {
+			"style": {
+				"noRestrictedImports": {
+					"level": "error",
+					"options": {
+						"patterns": [
+							{
+								"group": ["./**", "../**"],
+								"message": "Import with the @/ alias instead of a relative path."
+							}
+						]
+					}
+				}
+			}
+		}
+	}
+}

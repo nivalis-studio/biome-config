@@ -46,6 +46,19 @@ From there you can override any section locally, for example to loosen a rule fo
 }
 ```
 
+### Absolute imports (opt-in)
+
+Projects with an `@/` path alias can also reject relative imports:
+
+```jsonc
+{
+  "extends": [
+    "@nivalis/biome-config",
+    "@nivalis/biome-config/absolute-imports.json",
+  ],
+}
+```
+
 Add a lint script that surfaces violations quickly:
 
 ```json
