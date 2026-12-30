@@ -1,0 +1,11 @@
+language js
+
+`expect($value).toBe($value)` as $assertion where {
+  $value <: or {
+    r"^[a-zA-Z_$][a-zA-Z0-9_$]*$",
+    r"^[0-9]+$",
+    r"^'[^']*'$",
+    r"^\x22[^\x22]*\x22$"
+  },
+  register_diagnostic(span=$assertion, message="Both sides of this assertion are identical. Assert an observable result from the code under test.", severity="warn")
+}

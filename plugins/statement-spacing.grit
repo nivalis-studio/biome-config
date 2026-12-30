@@ -1,0 +1,54 @@
+language js
+
+pattern control() {
+  or {
+    JsIfStatement(),
+    JsForStatement(),
+    JsForInStatement(),
+    JsForOfStatement(),
+    JsWhileStatement(),
+    JsDoWhileStatement(),
+    JsSwitchStatement(),
+    JsTryStatement(),
+    JsTryFinallyStatement(),
+    JsBlockStatement(),
+    JsFunctionDeclaration(),
+    JsClassDeclaration()
+  }
+}
+
+pattern gap($body, $items) {
+  $prev where {
+    // Structural matching can equate += and -=. Look up the sibling by
+    // exact source text and keep the original node as the rewrite target.
+    $exact = text($prev),
+    $items <: [..., $exact, $next, ...],
+    or {
+      $prev <: control(),
+      $next <: or {
+        control(),
+        JsReturnStatement(),
+        JsContinueStatement(),
+        JsBreakStatement()
+      },
+      and { $prev <: JsVariableStatement(), $next <: not JsVariableStatement() }
+    },
+    // Require a unique statement and one clean line break. Preserve comments,
+    // trailing whitespace and ambiguous boundaries for manual review.
+    $parts = split($body, separator=$prev),
+    $parts <: [$left, $right],
+    $right <: r"(?s)^(\r?\n)[ \t]*[^ \t\r\n/}].*$"($newline),
+    register_diagnostic(span=$prev, message="Add a blank line after this statement.", severity="warn", fix_kind="safe"),
+    $prev => `$prev$newline`
+  }
+}
+
+or {
+  JsFunctionBody(statements=$items),
+  JsBlockStatement(statements=$items)
+} as $body where {
+  // Bound the sibling search to 2–99 statements, even on generated input.
+  $count = length($items),
+  $count <: r"^(?:[2-9]|[1-9][0-9])$",
+  $items <: some gap(body=$body, items=$items)
+}

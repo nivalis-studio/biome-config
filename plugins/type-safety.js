@@ -1,0 +1,141 @@
+import { ast, defineRule, registerDiagnostic } from '@biomejs/runtime/plugin';
+
+const assertions = ['TS_AS_EXPRESSION', 'TS_TYPE_ASSERTION_EXPRESSION'];
+
+export const noDoubleAssertion = defineRule({
+  query: ast(...assertions),
+  run(node) {
+    let inner = node.expression;
+
+    while (inner?.kind === 'JS_PARENTHESIZED_EXPRESSION') {
+      inner = inner.expression;
+    }
+
+    if (!assertions.includes(inner?.kind)) {
+      return;
+    }
+
+    if (
+      inner.ty?.kind === 'TS_UNKNOWN_TYPE' ||
+      inner.ty?.kind === 'TS_ANY_TYPE'
+    ) {
+      registerDiagnostic(
+        inner.ty,
+        'warning',
+        'Replace the double assertion with a type guard or validation. For mocks, check the fixture against its response type.',
+      );
+    }
+  },
+});
+
+const directive = /^\/(?:\/+|\*+)\s*@ts-expect-error\b[\s:-]*/;
+const blockEnd = /\*\/$/;
+const minDescription = 10;
+
+const checkExpectError = comment => {
+  if (!directive.test(comment.text)) {
+    return;
+  }
+
+  const reason = comment.text
+    .replace(directive, '')
+    .replace(blockEnd, '')
+    .trim();
+
+  if (reason.length < minDescription) {
+    registerDiagnostic(
+      comment,
+      'warning',
+      'Explain the expected TypeScript error in at least 10 characters, or fix the type and remove the directive.',
+    );
+  }
+};
+
+const suppression =
+  /^\/(?:\/|\*)\s*biome-ignore(?:-all|-start)?\s+([^:]+):(.*)$/s;
+const blanket = /(?:^|\s)lint(?:\/[a-zA-Z]+)?(?=\s|$)/;
+const placeholder =
+  /^(?:[\s.?!-]*|todo|fixme|ignore|needed|because|explanation|reason|ok|temporary|false positive)$/i;
+
+const suppressionIssue = text => {
+  const match = suppression.exec(text);
+
+  if (!match) {
+    return;
+  }
+
+  const [, rules, explanation] = match;
+
+  if (blanket.test(rules)) {
+    return 'Narrow this suppression to the specific lint rule and explain why it cannot be fixed here.';
+  }
+
+  if (placeholder.test(explanation.replace(blockEnd, '').trim())) {
+    return 'Replace the placeholder suppression reason with the constraint that makes this exception necessary.';
+  }
+};
+
+const checkComment = comment => {
+  const issue = suppressionIssue(comment.text);
+
+  if (issue) {
+    registerDiagnostic(comment, 'warning', issue);
+  } else {
+    checkExpectError(comment);
+  }
+};
+
+// Avoid a full token walk for ordinary line suppressions in large files.
+// Always inspect block comments and confirm matches on real comment tokens.
+const possibleDirective = /@ts-expect-error|\/\*\s*biome-ignore/;
+const lineSuppression = /\/\/\s*biome-ignore[^\r\n]*/g;
+
+const needsInspection = text => {
+  if (possibleDirective.test(text)) {
+    return true;
+  }
+
+  for (const [line] of text.matchAll(lineSuppression)) {
+    if (suppressionIssue(line)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+export const explainSuppressions = defineRule({
+  query: ast('JS_MODULE', 'JS_SCRIPT'),
+  run(root) {
+    // Root text omits comments before the first token.
+    const hasDirective =
+      needsInspection(root.text) ||
+      root
+        .leadingTrivia()
+        .some(piece => piece.isComment() && needsInspection(piece.text));
+
+    if (!hasDirective) {
+      return;
+    }
+
+    const stack = [root];
+
+    while (stack.length > 0) {
+      const item = stack.pop();
+
+      if (item.childrenWithTokens) {
+        for (const child of item.childrenWithTokens()) {
+          stack.push(child);
+        }
+      } else {
+        for (const comment of item.leadingComments()) {
+          checkComment(comment);
+        }
+
+        for (const comment of item.trailingComments()) {
+          checkComment(comment);
+        }
+      }
+    }
+  },
+});

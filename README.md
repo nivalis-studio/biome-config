@@ -1,63 +1,71 @@
 # @nivalis/biome-config
 
-Shared [Biome](https://biomejs.dev/) formatter, linter, and assist configuration used across the Nivalis projects. Every repo stays in sync through this single dependency.
-
-## Features
-
-- Enforces consistent formatting rules for TS/JS, CSS, JSON, HTML, Markdown, and frameworks including React/Next.
-- Ships with strict accessibility, correctness, performance, and security lint rules tuned for modern stacks.
-- Provides sensible project-wide ignore patterns for build artifacts, coverage directories, and generated files.
-- Includes overrides for scripts, tests, stories, and declaration files so the right amount of linting is applied per context.
+Shared [Biome](https://biomejs.dev/) formatter, linter and assist configuration for Nivalis projects. The default configuration includes review guidance for agents and humans. All checks run through Biome.
 
 ## Installation
 
+Use Biome 2.6.12 or a later 2.x release. The package includes its own plugins and Biome supplies the JavaScript runtime. If you use an older CLI, upgrade it with the config.
+
 ```sh
-pnpm add -D @nivalis/biome-config
-# or
-npm install -D @nivalis/biome-config
-yarn add -D @nivalis/biome-config
+pnpm add -D @biomejs/biome@^2.6.12 @nivalis/biome-config
 ```
 
 ## Usage
 
-Create a `biome.json` (or `biome.jsonc`) in your project root and extend this package:
+All Nivalis defaults, including absolute imports and the bundled plugins, come from one entry in `biome.json` or `biome.jsonc`.
 
-```jsonc
+```json
 {
-  "$schema": "https://biomejs.dev/schemas/2.3.7/schema.json",
-  "extends": ["@nivalis/biome-config/biome.json"],
+  "extends": ["@nivalis/biome-config"]
 }
 ```
 
-From there you can override any section locally, for example to loosen a rule for tests:
+Use your project’s existing alias (for example `@/lib/utils`) or a package import. Biome rejects `./` and `../` module paths. It does not configure module resolution. Projects already extending `absolute-imports.json` can remove that extra entry after upgrading.
 
-```jsonc
+## Reviewing a change
+
+Run `pnpm exec biome check --reporter=concise <files>` on the files you edited. Use `pnpm exec biome check --write <files>` for formatting and safe fixes, review the diff, then run the full check. Pass new files explicitly while working. Biome’s `--changed` option only covers committed changes.
+
+The bundled plugins emit warnings. Inside functions and blocks, `biome check --write` inserts blank lines around control flow, after a group of declarations and before `return`, `break` or `continue`. Consecutive variable declarations stay together.
+
+The fix requires a unique preceding statement and a single clean line break. Review gaps at module scope, around comments or repeated statements, and in bodies with 100 or more direct statements manually. The size limit bounds the work Biome does when searching for adjacent statements.
+
+| When Biome flags                                    | What to do                                                                                                                                                    |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Missing blank line | Run `biome check --write` first. Keep consecutive declarations together. Separate setup, control flow and returns. Insert the break above any comment describing the following statement. |
+| A double assertion through `unknown` or `any`       | Narrow or validate the input. For a test fixture, check the object against the existing response type with `satisfies`.                                       |
+| A short `@ts-expect-error` explanation              | Fix the type or describe the specific expected error in at least ten characters. The check measures length, so review the explanation too.                    |
+| Identical values in `expect(...).toBe(...)` | Assert something the system under test actually produced. The check covers simple identifiers, booleans, null, unsigned decimal integers and simple quoted strings in tests. It skips repeated function calls. |
+| A function that only forwards its arguments | Check public exports and callers. Keep intentional API boundaries. The rule skips method calls, callbacks, explicitly typed adapters and HTTP handlers in route files. |
+| An identity map or repeated spread field | Check whether a copy, getter or projection is necessary before simplifying. |
+| An unexplained `catch { return; }` | Handle the expected failure and propagate others, or document why every failure is safe to ignore. |
+| A placeholder like `throw new Error('Not implemented')` | Implement the behavior or describe the specific unsupported operation. |
+| A lint group suppression or placeholder reason | Use the narrowest applicable rule and describe the actual constraint. A blanket `biome-ignore lint` can silence the plugin itself. |
+
+Native rules also warn about unsafe member access and returns, duplicated branches, React Compiler issues, conflicting Tailwind utilities and missing iframe sandboxes. Tests keep their console and magic number exceptions. Explicit `any`, missing or conditional assertions and fixed Playwright waits now get review warnings.
+
+Review functions with more than 35 statements or more than three nested control-flow blocks. Prefer guard clauses or extract a coherent operation when it helps the reader. A warning alone is insufficient reason to split a function. Use explicit length and size comparisons.
+
+Biome decides which fixes are safe. In particular, `--write` leaves interface-to-type conversions, array syntax changes, brace insertion and Tailwind class reordering for explicit review. Check declaration merging before converting interfaces.
+
+The [JavaScript plugin API](https://biomejs.dev/guides/plugins/) is in developer preview. Run the package tests when upgrading Biome. Use `pnpm exec biome inspect plugins --path=src/example.test.ts` to check plugin resolution and file matching.
+
+## Overrides
+
+For a project that needs relative imports, turn off the import restriction locally. The remaining defaults still apply.
+
+```json
 {
-  "overrides": [
-    {
-      "includes": ["**/*.test.ts"],
-      "linter": {
-        "rules": {
-          "correctness": { "noUnusedVariables": "off" },
-        },
-      },
-    },
-  ],
+  "extends": ["@nivalis/biome-config"],
+  "linter": {
+    "rules": {
+      "style": { "noRestrictedImports": "off" }
+    }
+  }
 }
 ```
 
-### Absolute imports (opt-in)
-
-Projects with an `@/` path alias can also reject relative imports:
-
-```jsonc
-{
-  "extends": [
-    "@nivalis/biome-config",
-    "@nivalis/biome-config/absolute-imports.json",
-  ],
-}
-```
+## Project scripts
 
 Add a lint script that surfaces violations quickly:
 
@@ -70,15 +78,14 @@ Add a lint script that surfaces violations quickly:
 }
 ```
 
-Running `pnpm lint` fails on style or lint errors, while `pnpm lint:fix` auto-formats in place. The config also enables Biome Assist actions (auto import sorting, key sorting, etc.) inside supported editors.
+Running `pnpm lint` fails on errors. The config also enables Biome Assist actions such as import organization in supported editors.
 
 ## Repository Scripts
 
 - `pnpm lint` – run Biome in check mode.
 - `pnpm lint:fix` – run Biome with `--write` to apply safe fixes.
 - `pnpm insights` – download the insights of every repo and write one report.
-- `pnpm test` – test the insights scripts.
-- `pnpm prepare` – installs Lefthook so Git hooks can run Biome before you commit.
+- `pnpm test` – test the packed config in a temporary consumer and run the Insights tests.
 
 ## CI and insights
 
