@@ -4,6 +4,8 @@
 
 Use one opinionated preset. An agent should be able to run the project's normal check, apply mechanical edits and see what still needs engineering judgment. A reviewer should be able to tell why the remaining code is there.
 
+The [agent trials](agent-trials.md) show how sessions respond to the messages.
+
 ## Research and decisions
 
 | Question | Evidence | Decision |
