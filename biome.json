@@ -1,5 +1,37 @@
 {
 	"$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+	"extends": ["./absolute-imports.json"],
+	"plugins": [
+		{
+			"path": "./plugins/readability.js",
+			"resolutionKind": "config",
+			"includes": [
+				"**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts}",
+				"!**/*.d.{ts,cts,mts}"
+			]
+		},
+		{
+			"path": "./plugins/statement-spacing.grit",
+			"resolutionKind": "config",
+			"includes": [
+				"**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts}",
+				"!**/*.d.{ts,cts,mts}"
+			]
+		},
+		{
+			"path": "./plugins/type-safety.js",
+			"resolutionKind": "config",
+			"includes": ["**/*.{js,jsx,ts,tsx,cjs,mjs,cts,mts}"]
+		},
+		{
+			"path": "./plugins/no-self-assertion.grit",
+			"resolutionKind": "config",
+			"includes": [
+				"**/*.{test,spec}.{ts,tsx,js,jsx,cts,mts,cjs,mjs}",
+				"**/__tests__/**/*.{ts,tsx,js,jsx,cts,mts,cjs,mjs}"
+			]
+		}
+	],
 	"assist": {
 		"enabled": true,
 		"actions": {
@@ -494,13 +526,21 @@
 				"noUndeclaredClasses": "off",
 				"noUnusedClasses": "off",
 				"noMisusedPromises": "error",
+				"noUnsafeMemberAccess": "warn",
+				"noUnsafeReturn": "warn",
+				"noDuplicateIfBranches": "warn",
+				"noExcessiveNestedBlocks": { "level": "warn", "options": { "max": 3 } },
+				"noExcessiveStatementsPerFunction": {
+					"level": "warn",
+					"options": { "max": 35 }
+				},
+				"noSharedBranchCode": "warn",
+				"useReactCompiler": "warn",
+				"noTailwindConflictingClasses": "warn",
 				"useExhaustiveSwitchCases": "error",
 				"noFloatingPromises": "error",
 				"useExplicitType": "off",
-				"useTailwindSortedClasses": {
-					"fix": "safe",
-					"level": "error"
-				},
+				"useTailwindSortedClasses": "error",
 
 				"noBooleanSortComparator": "error",
 				"noUselessAssignment": "error",
@@ -610,19 +650,13 @@
 				"useReactFunctionComponents": "error",
 				"useConsistentTypeDefinitions": {
 					"level": "error",
-					"fix": "safe",
 					"options": {
 						"style": "type"
 					}
 				},
-				"noRestrictedImports": "error",
 				"noYodaExpression": "error",
 				"useArrayLiterals": "error",
-				"useBlockStatements": {
-					"level": "error",
-					"fix": "safe",
-					"options": {}
-				},
+				"useBlockStatements": "error",
 				"useCollapsedElseIf": "error",
 				"useConsistentBuiltinInstantiation": "error",
 				"useConst": "warn",
@@ -650,7 +684,6 @@
 				"useAtIndex": "error",
 				"useConsistentArrayType": {
 					"level": "error",
-					"fix": "safe",
 					"options": {
 						"syntax": "generic"
 					}
@@ -681,7 +714,7 @@
 				"noProcessEnv": "off",
 				"useComponentExportOnlyModules": "off",
 				"useConsistentCurlyBraces": "off",
-				"useExplicitLengthCheck": "off",
+				"useExplicitLengthCheck": "warn",
 				"useExportsLast": "off",
 				"useSingleVarDeclarator": "off",
 				"useDomQuerySelector": "error",
@@ -783,6 +816,7 @@
 
 				"noBlankTarget": "error",
 				"noGlobalEval": "error",
+				"useIframeSandbox": "warn",
 				"noDangerouslySetInnerHtml": "error",
 				"noDangerouslySetInnerHtmlWithChildren": "error",
 
@@ -822,7 +856,10 @@
 			}
 		},
 		{
-			"includes": ["**/*.{test,spec}.{ts,tsx,js,jsx}", "**/__tests__/**/*"],
+			"includes": [
+				"**/*.{test,spec}.{ts,tsx,js,jsx,cts,mts,cjs,mjs}",
+				"**/__tests__/**/*"
+			],
 			"linter": {
 				"rules": {
 					"complexity": {
@@ -830,7 +867,10 @@
 					},
 					"suspicious": {
 						"noConsole": "off",
-						"noExplicitAny": "off"
+						"noExplicitAny": "warn",
+						"useExpect": "warn",
+						"noConditionalExpect": "warn",
+						"noPlaywrightWaitForTimeout": "warn"
 					},
 					"style": {
 						"noMagicNumbers": "off"

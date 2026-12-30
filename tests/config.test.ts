@@ -1,0 +1,553 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { execFileSync, spawnSync } from 'node:child_process';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const cwd = mkdtempSync(join(tmpdir(), 'nivalis-consumer-'));
+const biome = resolve('node_modules/.bin/biome');
+
+beforeAll(() => {
+  // Test the npm file list and package-relative plugin resolution together.
+  const archive = execFileSync(
+    'npm',
+    ['pack', '--silent', '--ignore-scripts', '--pack-destination', cwd],
+    { encoding: 'utf8' },
+  ).trim();
+  const destination = join(cwd, 'node_modules/@nivalis/biome-config');
+
+  mkdirSync(destination, { recursive: true });
+  execFileSync('tar', [
+    '-xzf',
+    join(cwd, archive),
+    '--strip-components=1',
+    '-C',
+    destination,
+  ]);
+  execFileSync('git', ['init', '-q'], { cwd });
+  writeFileSync(
+    join(cwd, 'biome.json'),
+    JSON.stringify({
+      extends: ['@nivalis/biome-config'],
+    }),
+  );
+}, 30_000);
+
+afterAll(() => rmSync(cwd, { force: true, recursive: true }));
+
+type Diagnostic = {
+  category: string;
+  location: { start: { line: number } };
+  message: string;
+  severity: string;
+};
+
+const run = (file: string, ...args: Array<string>) => {
+  const result = spawnSync(
+    biome,
+    [...args, '--reporter=json', '--max-diagnostics=none', file],
+    { cwd, encoding: 'utf8', timeout: 5000 },
+  );
+
+  if (result.error) {
+    throw result.error;
+  }
+
+  if (!result.stdout) {
+    throw new Error(result.stderr);
+  }
+
+  const report: { diagnostics: Array<Diagnostic> } = JSON.parse(result.stdout);
+
+  const pluginErrors = report.diagnostics.filter(
+    d => d.category === 'plugin' && d.severity !== 'warning',
+  );
+
+  expect(pluginErrors).toEqual([]);
+
+  return report.diagnostics;
+};
+
+const lint = (file: string, source: string) => {
+  writeFileSync(join(cwd, file), source);
+
+  return run(file, 'lint');
+};
+
+const pluginLines = (diagnostics: Array<Diagnostic>) =>
+  diagnostics
+    .filter(d => d.category === 'plugin')
+    .map(d => d.location.start.line)
+    .sort((a, b) => a - b);
+
+test('the default preset rejects relative imports and allows project aliases and packages', () => {
+  const findings = lint(
+    'imports.ts',
+    `import './sibling';
+import '../parent';
+import '../../shared/module';
+import '@/lib/utils';
+import '#insights/report';
+import 'node:fs';
+import 'some-package';
+`,
+  );
+  const restricted = findings.filter(
+    d => d.category === 'lint/style/noRestrictedImports',
+  );
+
+  expect(
+    restricted.map(d => d.location.start.line).sort((a, b) => a - b),
+  ).toEqual([1, 2, 3]);
+  expect(restricted.map(d => d.severity)).toEqual(['error', 'error', 'error']);
+});
+
+test('consumers can disable the import rule while keeping the other defaults', () => {
+  writeFileSync(
+    join(cwd, 'relative.json'),
+    JSON.stringify({
+      extends: ['@nivalis/biome-config'],
+      linter: { rules: { style: { noRestrictedImports: 'off' } } },
+    }),
+  );
+  writeFileSync(
+    join(cwd, 'relative.ts'),
+    "import './sibling';\nexport const data = 1 as unknown as string;\n",
+  );
+
+  const findings = run('relative.ts', 'lint', '--config-path=relative.json');
+
+  expect(findings.map(d => d.category)).not.toContain(
+    'lint/style/noRestrictedImports',
+  );
+  expect(pluginLines(findings)).toEqual([2]);
+});
+
+test('keep declarations together and comments attached to the following statement', () => {
+  const source = `'use client';
+import { read } from 'store';
+
+export function load() {
+  const key = read();
+  const value = read(key);
+  if (!value) {
+    return null;
+  }
+  read(value);
+  // Preserve the original value.
+  return value;
+}
+`;
+  const findings = lint('dense.ts', source);
+
+  expect(pluginLines(findings)).toEqual([2, 6, 7, 11]);
+  expect(findings.map(d => d.message)).toContain(
+    'Add a blank line before return, above the comment.',
+  );
+
+  const spaced = source
+    .replace('import', '\nimport')
+    .replace('  if', '\n  if')
+    .replace('  read(value)', '\n  read(value)')
+    .replace('  //', '\n  //');
+
+  expect(pluginLines(lint('spaced.ts', spaced))).toEqual([]);
+  run('spaced.ts', 'check', '--write');
+  expect(pluginLines(run('spaced.ts', 'lint'))).toEqual([]);
+});
+
+test('separate blocks and declaration groups without changing operators', () => {
+  const file = 'groups.ts';
+  const expected = `export function visit(values: string[]) {
+  let count = 0;
+  const total = values.length;
+
+  for (const value of values) {
+    count += 1;
+
+    if (value) {
+      record(value);
+    }
+
+    count -= 1;
+    update(count);
+  }
+
+  const result = total + count;
+  const label = String(result);
+
+  save(label);
+
+  return result;
+}
+`;
+  const source = expected.replaceAll('\n\n', '\n');
+
+  expect(pluginLines(lint(file, source))).toHaveLength(6);
+  run(file, 'lint', '--write');
+  expect(readFileSync(join(cwd, file), 'utf8')).toBe(expected);
+  run(file, 'lint', '--write');
+  expect(readFileSync(join(cwd, file), 'utf8')).toBe(expected);
+  expect(pluginLines(run(file, 'lint'))).toEqual([]);
+});
+
+test('a multiline declaration keeps template content and the following loop intact', () => {
+  const file = 'template.ts';
+  const source = `export function visit() {
+  const message = \`first
+if (ok) {
+  return fake;
+}
+last\`;
+  while (pending()) {
+    send(message);
+    break;
+  }
+}
+`;
+  const expected = source
+    .replace('  while', '\n  while')
+    .replace('    break', '\n    break');
+
+  expect(pluginLines(lint(file, source))).toHaveLength(2);
+  run(file, 'lint', '--write');
+  expect(readFileSync(join(cwd, file), 'utf8')).toBe(expected);
+});
+
+test('warn without rewriting repeated statements or trailing comments', () => {
+  const file = 'ambiguous.ts';
+  const source = `export function visit() {
+  check();
+  check();
+  if (ready) {
+    run();
+  } // Keep the summary outside the condition.
+  summarize();
+}
+`;
+
+  expect(pluginLines(lint(file, source))).toEqual([4, 7]);
+  run(file, 'lint', '--write');
+  expect(readFileSync(join(cwd, file), 'utf8')).toBe(source);
+});
+
+test('bound sibling searches in large bodies and retain the warning', () => {
+  const file = 'large.ts';
+  const calls = Array.from(
+    { length: 99 },
+    (_, index) => `  processItem(${index});`,
+  );
+  const source = `export function visit() {
+${calls.join('\n')}
+  return result;
+}
+`;
+
+  expect(pluginLines(lint(file, source))).toEqual([101]);
+  run(file, 'lint', '--write');
+  expect(readFileSync(join(cwd, file), 'utf8')).toBe(source);
+});
+
+test('write inserts one blank line before nested final returns and converges', () => {
+  const file = 'nested.ts';
+  const source = `export function make() {
+  const key = read();
+  return () => {
+    const value = lookup(key);
+    return {
+      value,
+    };
+  };
+}
+`;
+  const expected = source.replaceAll(/^( +)return/gm, '\n$1return');
+
+  expect(pluginLines(lint(file, source))).toHaveLength(2);
+
+  for (const command of ['check', 'lint']) {
+    writeFileSync(join(cwd, file), source);
+    run(file, command, '--write');
+    expect(readFileSync(join(cwd, file), 'utf8')).toBe(expected);
+    expect(pluginLines(run(file, 'lint'))).toEqual([]);
+    run(file, command, '--write');
+    expect(readFileSync(join(cwd, file), 'utf8')).toBe(expected);
+  }
+});
+
+test('padding preserves CRLF and tabs when linting without formatting', () => {
+  const file = 'tabs.ts';
+  const source =
+    'export function read() {\r\n\tload();\r\n\treturn data;\r\n}\r\n';
+
+  expect(pluginLines(lint(file, source))).toHaveLength(1);
+  run(file, 'lint', '--write');
+  expect(readFileSync(join(cwd, file), 'utf8')).toBe(
+    source.replace('\treturn', '\r\n\treturn'),
+  );
+});
+
+test('leave comments attached and never edit a return inside a template', () => {
+  const file = 'comments.ts';
+  const source = `export function read() {
+  load();
+  // Keep the original value;
+  return data;
+}
+
+export function text() {
+  load();
+
+  return \`literal;
+return fake;\`;
+}
+`;
+
+  expect(pluginLines(lint(file, source))).toEqual([3]);
+  run(file, 'lint', '--write');
+  expect(readFileSync(join(cwd, file), 'utf8')).toBe(source);
+});
+
+test('flag double assertions and short directives without flagging strings, single assertions or documented negative tests', () => {
+  const findings = lint(
+    'casts.ts',
+    `// @ts-expect-error
+export const first = 0;
+export const fake = '// @ts-expect-error';
+export const one = first as unknown;
+export const two = (first as unknown) as string;
+export const three = <string><any>first;
+/* @ts-expect-error: verifies rejected input */
+export const four = 1;
+`,
+  );
+
+  expect(pluginLines(findings)).toEqual([1, 5, 6]);
+  expect(
+    pluginLines(lint('first.ts', '// @ts-expect-error\nexport const x = 1;')),
+  ).toEqual([1]);
+});
+
+test('test checks stay scoped and distinguish constants from actual observations', () => {
+  const source = `import { expect, test } from 'bun:test';
+
+test('observations', () => {
+  const value: any = Math.random();
+
+  expect(true).toBe(true);
+  expect(value).toBe(true);
+  expect(false).toBe(false);
+  expect(null).toBe(null);
+  expect(1).toBe(1);
+  expect('ok').toBe('ok');
+  expect(1).toBe(2);
+  expect(Math.random()).toBe(Math.random());
+});
+`;
+  const findings = lint('sample.test.ts', source);
+
+  expect(pluginLines(findings)).toEqual([6, 8, 9, 10, 11]);
+  expect(findings.map(d => d.category)).toContain(
+    'lint/suspicious/noExplicitAny',
+  );
+  expect(pluginLines(lint('sample.ts', source))).toEqual([]);
+});
+
+test('warn about tests that can pass without running an assertion', () => {
+  const findings = lint(
+    'missing.spec.ts',
+    `import { test, expect } from 'bun:test';
+
+test('empty', () => {
+  Math.random();
+});
+
+test('sometimes', () => {
+  if (Math.random()) {
+    expect(Math.random()).toBe(1);
+  }
+});
+`,
+  );
+
+  expect(findings.map(d => d.category)).toEqual(
+    expect.arrayContaining([
+      'lint/suspicious/useExpect',
+      'lint/suspicious/noConditionalExpect',
+    ]),
+  );
+});
+
+test('check --write preserves declaration merging even when style prefers type aliases', () => {
+  const file = 'merged.ts';
+  const content =
+    'export interface Model { id: string; }\nexport interface Model { name: string; }\n';
+  const path = join(cwd, file);
+
+  writeFileSync(path, content);
+  const findings = run(file, 'check', '--write');
+  const fixed = readFileSync(path, 'utf8');
+
+  expect(findings.map(d => d.category)).toContain(
+    'lint/style/useConsistentTypeDefinitions',
+  );
+  expect(fixed.match(/interface Model/g)).toHaveLength(2);
+  run(file, 'check', '--write');
+  expect(readFileSync(path, 'utf8')).toBe(fixed);
+});
+
+test('flag direct forwarding while preserving callbacks, method binding and typed adapters', () => {
+  const findings = lint(
+    'forward.ts',
+    `export const forward = input => read(input);
+export const bound = input => store.read(input);
+export const fallback = (input = 1) => read(input);
+export const adapt: Reader = input => read(input);
+export const transform = input => read(input.trim());
+export const reorder = (a, b) => read(b, a);
+export const asyncRead = async input => read(input);
+export const callback = rows.map(row => read(row));
+export const same = rows.map(row => row);
+export const projection = rows.map(row => ({ id: row.id }));
+export const copy = rows.map(row => ({ ...row }));
+export const repeated = rows.map(row => ({ ...row, id: row.id }));
+export const changed = rows.map(row => ({ ...row, id: row.other }));
+
+export function fetchPair(a: string, b: string) {
+  return readPair(a, b);
+}
+`,
+  );
+
+  expect(pluginLines(findings)).toEqual([1, 9, 12, 15]);
+  expect(
+    pluginLines(
+      lint(
+        'route.ts',
+        `export const GET = request => read(request);
+
+export function POST(request: Request) {
+  return create(request);
+}
+`,
+      ),
+    ),
+  ).toEqual([]);
+});
+
+test('flag placeholder throws and silent returns while allowing documented fallback behavior', () => {
+  const findings = lint(
+    'failures.ts',
+    `export function load() {
+  try {
+    read();
+  } catch {
+    return;
+  }
+}
+
+export function cleanup() {
+  try {
+    release();
+  } catch {
+    // Cleanup is best effort during shutdown.
+    return;
+  }
+}
+
+export function create() {
+  throw new Error('Not implemented');
+}
+
+export function edit() {
+  throw new Error('Editing archived orders is unsupported');
+}
+`,
+  );
+
+  expect(pluginLines(findings)).toEqual([4, 19]);
+});
+
+test('flag group and placeholder suppressions, ignoring examples in strings', () => {
+  const findings = lint(
+    'reasons.js',
+    `// biome-ignore lint/suspicious: all checks
+debugger;
+// biome-ignore lint/suspicious/noDebugger: TODO
+debugger;
+/* biome-ignore lint/suspicious/noDebugger: . */
+debugger;
+// biome-ignore lint/suspicious/noDebugger: This fixture exercises a breakpoint.
+debugger;
+
+export const example = '// biome-ignore lint/suspicious/noDebugger: TODO';
+`,
+  );
+
+  expect(pluginLines(findings)).toEqual([1, 3, 5]);
+});
+
+test('catch a lone placeholder in a leading line comment', () => {
+  const findings = lint(
+    'leading.js',
+    `// biome-ignore lint/suspicious/noDebugger: TODO
+debugger;
+`,
+  );
+
+  expect(pluginLines(findings)).toEqual([1]);
+});
+
+test('warn about identifier self-comparisons without treating repeated calls as identical', () => {
+  const findings = lint(
+    'result.spec.ts',
+    `import { expect, test } from 'bun:test';
+
+test('value', () => {
+  const result = run();
+
+  expect(result).toBe(result);
+  expect(result).toBe(expected);
+  expect(run()).toBe(run());
+});
+`,
+  );
+
+  expect(pluginLines(findings)).toEqual([6]);
+});
+
+test('review thresholds catch deep nesting, long functions and implicit length checks', () => {
+  const calls = Array.from({ length: 36 }, () => '  load();').join('\n');
+  const findings = lint(
+    'complex.ts',
+    `export function processItems(items: Array<string>) {
+  if (items.length) {
+    for (const item of items) {
+      if (item) {
+        if (item.startsWith('a')) {
+          load();
+        }
+      }
+    }
+  }
+}
+
+export function longTask() {
+${calls}
+}
+`,
+  );
+
+  expect(findings.map(d => d.category)).toEqual(
+    expect.arrayContaining([
+      'lint/style/useExplicitLengthCheck',
+      'lint/nursery/noExcessiveNestedBlocks',
+      'lint/nursery/noExcessiveStatementsPerFunction',
+    ]),
+  );
+});

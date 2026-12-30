@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { buildReport } from './report.mjs';
+import { buildReport } from '#insights/report';
 
 const NOW = Date.parse('2026-12-28T00:00:00Z');
 const DAY = 86_400_000;
@@ -63,37 +63,41 @@ export const key = process.env.KEY;
     resolve('scripts/insights/collect.mjs'),
     'out.json',
   );
+
   expect(stderr).toBe('');
 
   const result = JSON.parse(readFileSync(join(cwd, 'out.json'), 'utf8'));
-  expect(result.pullRequest).toBe('7');
-  expect(result.configVersion).toBeNull();
-  expect(result.diagnostics).toContainEqual(
+
+  expect(result).toEqual(
     expect.objectContaining({
-      line: 3,
-      path: 'a.ts',
-      rule: 'suspicious/noDebugger',
+      pullRequest: '7',
+      configVersion: null,
+      diagnostics: expect.arrayContaining([
+        expect.objectContaining({
+          line: 3,
+          path: 'a.ts',
+          rule: 'suspicious/noDebugger',
+        }),
+      ]),
+      suppressions: [
+        { line: 1, path: 'a.ts', reason: 'two: rules', rule: 'style/useConst' },
+        { line: 1, path: 'a.ts', reason: 'two: rules', rule: 'style/noVar' },
+        {
+          line: 2,
+          path: 'a.ts',
+          reason: 'on purpose',
+          rule: 'correctness/useExhaustiveDependencies',
+        },
+      ],
+      overrides: [
+        { level: 'off', rule: 'style/noEnum', scope: 'all files' },
+        { level: 'warn', rule: 'suspicious/noConsole', scope: '*.test.ts' },
+      ],
+      candidates: expect.arrayContaining([
+        { files: 1, hits: 1, rule: 'style/noProcessEnv' },
+      ]),
     }),
   );
-  expect(result.suppressions).toEqual([
-    { line: 1, path: 'a.ts', reason: 'two: rules', rule: 'style/useConst' },
-    { line: 1, path: 'a.ts', reason: 'two: rules', rule: 'style/noVar' },
-    {
-      line: 2,
-      path: 'a.ts',
-      reason: 'on purpose',
-      rule: 'correctness/useExhaustiveDependencies',
-    },
-  ]);
-  expect(result.overrides).toEqual([
-    { level: 'off', rule: 'style/noEnum', scope: 'all files' },
-    { level: 'warn', rule: 'suspicious/noConsole', scope: '*.test.ts' },
-  ]);
-  expect(result.candidates).toContainEqual({
-    files: 1,
-    hits: 1,
-    rule: 'style/noProcessEnv',
-  });
 }, 30_000);
 
 test('report suggests what to do with each rule', () => {
