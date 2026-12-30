@@ -96,6 +96,10 @@ import '@/lib/utils';
 import '#insights/report';
 import 'node:fs';
 import 'some-package';
+import '.';
+import '..';
+export * from '..';
+import '.hidden';
 `,
   );
   const restricted = findings.filter(
@@ -104,8 +108,8 @@ import 'some-package';
 
   expect(
     restricted.map(d => d.location.start.line).sort((a, b) => a - b),
-  ).toEqual([1, 2, 3]);
-  expect(restricted.map(d => d.severity)).toEqual(['error', 'error', 'error']);
+  ).toEqual([1, 2, 3, 8, 9, 10]);
+  expect(new Set(restricted.map(d => d.severity))).toEqual(new Set(['error']));
 });
 
 test('warn about packages missing from the nearest manifest, allowing workspace packages, aliases and built-ins', () => {
@@ -335,6 +339,87 @@ test('write inserts one blank line before nested final returns and converges', (
   }
 });
 
+test('a suppressed gap stays as written and the other gaps in the file stay reported', () => {
+  const statements = [
+    '  const a = read(1);',
+    '  if (a) {',
+    '    read(a);',
+    '  }',
+    '  const b = read(2);',
+    '  read(b);',
+  ];
+  const other = `
+export function other() {
+  const c = read(3);
+  read(c);
+}
+`;
+
+  // Biome attaches every GritQL edit in a file to its first diagnostic.
+  for (const [name, index, open] of [
+    ['lint/plugin', 0, [4, 7, 12]],
+    ['lint/plugin', 4, [2, 12]],
+    ['lint/plugin/statement-spacing', 0, [4, 7, 12]],
+    // The comment makes this gap manual, so paddingBetweenStatements reports it.
+    ['lint/plugin/statement-spacing', 4, [2, 6, 12]],
+    ['lint', 0, [4, 7, 12]],
+  ] as const) {
+    const body = statements.toSpliced(
+      index,
+      0,
+      `  // biome-ignore ${name}: This fixture keeps the gap closed.`,
+    );
+    const source = `export function load() {\n${body.join('\n')}\n}\n${other}`;
+
+    expect(pluginLines(lint('suppressed.ts', source))).toEqual([...open]);
+    run('suppressed.ts', 'lint', '--write');
+    expect(readFileSync(join(cwd, 'suppressed.ts'), 'utf8')).toBe(source);
+  }
+
+  // Suppressing another rule leaves the fix available.
+  const fixable = `// biome-ignore lint/plugin/redundantForwarding: This fixture keeps its name.
+export const load = input => read(input);
+${other}`;
+
+  lint('unrelated.ts', fixable);
+  run('unrelated.ts', 'lint', '--write');
+  expect(readFileSync(join(cwd, 'unrelated.ts'), 'utf8')).toBe(
+    fixable.replace('  read(c)', '\n  read(c)'),
+  );
+});
+
+test('check --write spaces compact functions and trailing whitespace in one pass', () => {
+  const file = join(cwd, 'compact.ts');
+
+  lint(
+    'compact.ts',
+    `export function load() { const a = read(1); if (a) { read(a); } return a; }
+
+export function trailing() {
+  const a = read(2);\u0020\u0020
+  return a;
+}
+`,
+  );
+  run('compact.ts', 'check', '--write');
+  expect(readFileSync(file, 'utf8')).toBe(`export function load() {
+  const a = read(1);
+
+  if (a) {
+    read(a);
+  }
+
+  return a;
+}
+
+export function trailing() {
+  const a = read(2);
+
+  return a;
+}
+`);
+});
+
 test('padding preserves CRLF and tabs when linting without formatting', () => {
   const file = 'tabs.ts';
   const source =
@@ -553,6 +638,37 @@ export const kept = (input: string): string => read(input);
   expect(findings.map(d => d.message).join('\n')).toContain(
     'declare its return type, which clears this warning',
   );
+
+  // JavaScript has no annotations, so its JSDoc declares the contract.
+  const script = lint(
+    'forward.js',
+    `/** @returns {string} */
+export function kept(key) {
+  return read(key);
+}
+
+/** @type {(key: string) => string} */
+export const typed = key => read(key);
+
+/** Reads a key. */
+export const bare = key => read(key);
+`,
+  );
+
+  expect(pluginLines(script)).toEqual([10]);
+  expect(script.map(d => d.message).join('\n')).toContain(
+    'declare its return type with a JSDoc @returns tag, which clears this warning',
+  );
+  expect(
+    pluginLines(
+      lint(
+        'jsdoc.ts',
+        `/** @returns the value */
+export const bare = (key: string) => read(key);
+`,
+      ),
+    ),
+  ).toEqual([2]);
   expect(
     pluginLines(
       lint(

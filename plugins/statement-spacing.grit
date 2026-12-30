@@ -33,15 +33,30 @@ pattern gap($body, $items) {
       },
       and { $prev <: JsVariableStatement(), $next <: not JsVariableStatement() }
     },
-    // Require a unique statement and one clean line break. Plain line comments
-    // stay attached to the next statement. Leave directives, block comments,
+    // Require a unique statement, then one line break or none. Formatting would
+    // expose a gap on a shared line, so fix it now. Plain line comments stay
+    // attached to the next statement. Leave directives, block comments,
     // trailing comments and ambiguous boundaries for manual review.
+    // Quoted strings do not support \n here, so the snippet holds real breaks.
     $parts = split($body, separator=$prev),
     $parts <: [$left, $right],
-    $right <: r"(?s)^(\r?\n)(?:[ \t]*//[^\r\n]*\r?\n)*[ \t]*[^ \t\r\n/}].*$"($newline),
-    $right <: not r"(?s)^\r?\n(?:[ \t]*//[^\r\n]*\r?\n)*[ \t]*//[ \t]*(?:[@#/]|(?:biome|c8|cspell|deno|eslint|istanbul|node:|noinspection|oxlint|prettier|spell-checker|tslint|turbopack|v8|webpack)|[\w-]+-(?:disable|enable|expect|ignore)).*$",
+    or {
+      $right <: r"(?s)^[ \t]*(\r?\n)(?:[ \t]*//[^\r\n]*\r?\n)*[ \t]*[^ \t\r\n/}].*$"($newline),
+      and {
+        $right <: r"(?s)^[ \t]*[^ \t\r\n/}].*$",
+        $newline = `
+
+`
+      }
+    },
+    $right <: not r"(?s)^[ \t]*\r?\n(?:[ \t]*//[^\r\n]*\r?\n)*[ \t]*//[ \t]*(?:[@#/]|(?:biome|c8|cspell|deno|eslint|istanbul|node:|noinspection|oxlint|prettier|spell-checker|tslint|turbopack|v8|webpack)|[\w-]+-(?:disable|enable|expect|ignore)).*$",
     register_diagnostic(span=$prev, message="Add a blank line after this statement.", severity="warn", fix_kind="safe"),
-    $prev => `$prev$newline`
+    // Biome attaches every edit in a file to its first diagnostic. One
+    // suppression could then block other fixes or let its own gap be edited.
+    // Only report in files that suppress this plugin.
+    if (! $program <: r"(?s)^.*biome-ignore[^\r\n]*[ \t]lint(?:/plugin(?:/statement-spacing)?)?(?:[^/\w-].*)?$") {
+      $prev => `$prev$newline`
+    }
   }
 }
 

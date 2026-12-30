@@ -7,7 +7,7 @@
 					"options": {
 						"patterns": [
 							{
-								"group": ["./**", "../**"],
+								"group": [".", "..", "./**", "../**"],
 								"message": "Use the project alias (such as @/) or a package import instead of a relative path."
 							}
 						]

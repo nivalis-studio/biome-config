@@ -20,7 +20,7 @@ All Nivalis defaults, including absolute imports and the bundled plugins, come f
 }
 ```
 
-Use your project’s existing alias (for example `@/lib/utils`) or a package import. Biome rejects `./` and `../` module paths. It does not configure module resolution. Projects already extending `absolute-imports.json` can remove that extra entry after upgrading.
+Use your project’s existing alias (for example `@/lib/utils`) or a package import. Biome rejects `.`, `..`, `./` and `../` paths in `import`, `export … from` and `import()`. It does not check `require('./file')` or inline types such as `import('./types').User`, so use the alias there yourself where it resolves. It does not configure module resolution. Projects already extending `absolute-imports.json` can remove that extra entry after upgrading.
 
 ## Reviewing a change
 
@@ -28,7 +28,9 @@ Run `pnpm exec biome check --reporter=concise <files>` on the files you edited. 
 
 The bundled plugins emit warnings. Inside functions and blocks, `biome check --write` inserts blank lines around control flow, after a group of declarations and before `return`, `break` or `continue`. Consecutive variable declarations stay together.
 
-The fix requires a unique preceding statement and a single clean line break. Plain `//` comments stay attached to the statement below them. Review gaps at module scope, in `switch` cases, after directives, around other comments, suppressions or repeated statements, and in bodies with 100 or more direct statements manually. The size limit bounds the work Biome does when searching for adjacent statements.
+The fix requires a unique preceding statement, followed by the next statement on the same line or after a single line break. Plain `//` comments stay attached to the statement below them. Review gaps at module scope, in `switch` cases, after directives, around other comments, suppressions or repeated statements, and in bodies with 100 or more direct statements manually. The size limit bounds the work Biome does when searching for adjacent statements.
+
+To keep one gap closed, put `// biome-ignore lint/plugin: <reason>` on the line above the reported one. The rest of that file then gets warnings without automatic spacing, because Biome cannot skip a single spacing edit.
 
 | When Biome flags                                    | What to do                                                                                                                                                    |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -37,7 +39,7 @@ The fix requires a unique preceding statement and a single clean line break. Pla
 | A double assertion through `unknown` or `any`       | Narrow or validate the input. For a test fixture, check the object against the existing response type with `satisfies`.                                       |
 | A short `@ts-expect-error` explanation              | Fix the type or describe the specific expected error in at least ten characters. The check measures length, so review the explanation too.                    |
 | Identical values in `expect(...).toBe(...)` | Assert something the system under test actually produced. The check covers simple identifiers, booleans, null, unsigned decimal integers and simple quoted strings in tests. It skips repeated function calls. |
-| A function that only forwards its arguments | Call the target directly if the wrapper is internal. If callers depend on its name, keep it and declare its return type, which clears the warning. The rule skips method calls, callbacks, explicitly typed adapters and HTTP handlers in route files. |
+| A function that only forwards its arguments | Call the target directly if the wrapper is internal. If callers depend on its name, keep it and declare its return type, which clears the warning. In JavaScript, use a JSDoc `@returns` or `@type` tag. The rule skips method calls, callbacks, explicitly typed adapters and HTTP handlers in route files. |
 | An identity map or repeated spread field | Check whether a copy, getter or projection is necessary before simplifying. |
 | An unexplained `catch { return; }` | Handle the expected failure and propagate others, or document why every failure is safe to ignore. |
 | A placeholder like `throw new Error('Not implemented')` | Implement the behavior or describe the specific unsupported operation. |
