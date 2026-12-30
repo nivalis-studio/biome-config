@@ -150,6 +150,22 @@ export type Item = Typed;
   ]);
 });
 
+// Biome 2.6.12 can apply this fix with stale types after another fix in the same file.
+test('report a nullish fallback without letting --write change the operator', () => {
+  const source = `declare const list: Array<string> | undefined;
+
+export const items = list || [];
+`;
+  const isNullish = (d: Diagnostic) =>
+    d.category === 'lint/nursery/useNullishCoalescing';
+
+  expect(lint('nullish.ts', source).filter(isNullish)).toHaveLength(1);
+  expect(run('nullish.ts', 'check', '--write').filter(isNullish)).toHaveLength(
+    1,
+  );
+  expect(readFileSync(join(cwd, 'nullish.ts'), 'utf8')).toContain('list || []');
+});
+
 test('consumers can disable the import rule while keeping the other defaults', () => {
   writeFileSync(
     join(cwd, 'relative.json'),

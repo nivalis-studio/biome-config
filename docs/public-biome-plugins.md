@@ -54,4 +54,4 @@ The broad assertion plugin missed the angle-bracket assertion on line 5. In a se
 
 I also tested the native `noDrizzleDeleteWithoutWhere` and `noDrizzleUpdateWithoutWhere` rules with `{"level":"error","options":{"drizzleObjectName":["db"]}}` on each. Both versions reported only lines 8 and 11. The group is `nursery` on 2.4.10 and `suspicious` on 2.6.11. The older CLI rejected both keys under `suspicious`. Check the consumer version before sharing that config.
 
-In these tests the reporter used the same category for all plugins. [Insights keeps the category as the rule identifier](../scripts/insights/collect.mjs#L40-L53), so the current reports would aggregate their hits under `plugin`.
+In these tests the reporter used the same category for all plugins. [Insights keeps the category as the rule identifier](../scripts/insights/collect.mjs#L40-L53), and the report skips identifiers without a group. Plugin hits are therefore missing from its rule table and counted only in the total per repository.

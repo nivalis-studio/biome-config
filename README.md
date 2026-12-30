@@ -47,7 +47,7 @@ Native rules also warn about unsafe member access and returns, duplicated branch
 
 Review functions with more than 35 statements or more than three nested control-flow blocks. Prefer guard clauses or extract a coherent operation when it helps the reader. A warning alone is insufficient reason to split a function. Use explicit length and size comparisons.
 
-Biome decides which fixes are safe. In particular, `--write` leaves interface-to-type conversions, array syntax changes, brace insertion and Tailwind class reordering for explicit review. Check declaration merging before converting interfaces.
+Biome decides which fixes are safe. In particular, `--write` leaves interface-to-type conversions, array syntax changes, brace insertion and Tailwind class reordering for explicit review. Check declaration merging before converting interfaces. The preset also stops `--write` from replacing `||` with `??`, because Biome 2.6.12 can make that change on the wrong type.
 
 The [JavaScript plugin API](https://biomejs.dev/guides/plugins/) is in developer preview. Run the package tests when upgrading Biome. Use `pnpm exec biome inspect plugins --path=src/example.test.ts` to check plugin resolution and file matching.
 
@@ -65,6 +65,8 @@ For a project that needs relative imports, turn off the import restriction local
   }
 }
 ```
+
+In a monorepo, give nested configs `"extends": "//"` so they inherit the root config. A nested config that extends `@nivalis/biome-config` again resets the root’s overrides.
 
 ## Project scripts
 
