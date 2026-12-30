@@ -69,6 +69,18 @@ Sessions that passed every hidden check:
 
 The last task has two kinds of failure. Three sessions in each group changed the function under test to accept `Pick<Api, 'order'>`. The check counts that as an unrelated source change, though a reviewer could accept it. The other three failures all came without advice: the sessions swapped the double assertion for a single `as Api`, which still hides the missing methods. That is 0 of 10 against 3 of 10, too few to rule out chance, and two of the three had stopped after a denied command.
 
+## Naming the rule
+
+Biome labels every plugin finding `plugin`. In a separate check, 24 sessions (12 Haiku 5.5, 12 Sonnet 5.6) saw only the output of `biome lint` and gave the `biome-ignore` name for four plugin findings each.
+
+| Message starts with | Haiku | Sonnet |
+| --- | ---: | ---: |
+| No rule name (before) | 0 of 16 | 0 of 16 |
+| `noDoubleAssertion:` | 8 of 16 | 16 of 16 |
+| `lint/plugin/noDoubleAssertion:` (now) | 16 of 16 | 16 of 16 |
+
+No session called any finding unclear, with or without the name. None could tell which console methods `noConsole` allows, because Biome's message does not say.
+
 ## Limits
 
 - The projects are a few files each, with one or two seeded problems. Larger repositories may behave differently.

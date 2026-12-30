@@ -26,11 +26,13 @@ Use your project’s existing alias (for example `@/lib/utils`) or a package imp
 
 Run `pnpm exec biome check --reporter=concise <files>` on the files you edited. Use `pnpm exec biome check --write <files>` for formatting and safe fixes, review the diff, then run the full check. Pass new files explicitly while working. Biome’s `--changed` option only covers committed changes.
 
+Biome labels every bundled plugin finding `plugin`, so each message starts with its rule, such as `lint/plugin/noDoubleAssertion`. Copy that name into `biome-ignore` to silence one rule. A bare `lint/plugin` silences all of them on that line.
+
 The bundled plugins emit warnings. Inside functions and blocks, `biome check --write` inserts blank lines around control flow, after a group of declarations and before `return`, `break` or `continue`. Consecutive variable declarations stay together.
 
 The fix requires a unique preceding statement, followed by the next statement on the same line or after a single line break. Plain `//` comments stay attached to the statement below them. Review gaps at module scope, in `switch` cases, after directives, around other comments, suppressions or repeated statements, and in bodies with 100 or more direct statements manually. The size limit bounds the work Biome does when searching for adjacent statements.
 
-To keep one gap closed, put `// biome-ignore lint/plugin: <reason>` on the line above the reported one. The rest of that file then gets warnings without automatic spacing, because Biome cannot skip a single spacing edit.
+To keep one gap closed, put `// biome-ignore <rule>: <reason>` on the line above the reported one, with the rule named in the message. The rest of that file then gets warnings without automatic spacing, because Biome cannot skip a single spacing edit.
 
 | When Biome flags                                    | What to do                                                                                                                                                    |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -43,6 +45,7 @@ To keep one gap closed, put `// biome-ignore lint/plugin: <reason>` on the line 
 | An identity map or repeated spread field | Check whether a copy, getter or projection is necessary before simplifying. |
 | An unexplained `catch { return; }` | Handle the expected failure and propagate others, or document why every failure is safe to ignore. |
 | A placeholder like `throw new Error('Not implemented')` | Implement the behavior or describe the specific unsupported operation. |
+| `Don't use console` (`noConsole`) | Biome's message does not list the exceptions: `console.warn`, `console.error` and `console.debug` are allowed. `scripts/`, `bin/` and tests allow every method. For another command-line folder, turn the rule off in `overrides`. |
 | A lint group suppression or placeholder reason | Use the narrowest applicable rule and describe the actual constraint. A blanket `biome-ignore lint` can silence the plugin itself. |
 
 Native rules also warn about unsafe member access and returns, duplicated branches, React Compiler issues, conflicting Tailwind utilities and missing iframe sandboxes. Tests keep their console and magic number exceptions. Explicit `any`, missing or conditional assertions and fixed Playwright waits now get review warnings.

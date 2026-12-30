@@ -50,7 +50,7 @@ pattern gap($body, $items) {
       }
     },
     $right <: not r"(?s)^[ \t]*\r?\n(?:[ \t]*//[^\r\n]*\r?\n)*[ \t]*//[ \t]*(?:[@#/]|(?:biome|c8|cspell|deno|eslint|istanbul|node:|noinspection|oxlint|prettier|spell-checker|tslint|turbopack|v8|webpack)|[\w-]+-(?:disable|enable|expect|ignore)).*$",
-    register_diagnostic(span=$prev, message="Add a blank line after this statement.", severity="warn", fix_kind="safe"),
+    register_diagnostic(span=$prev, message="lint/plugin/statement-spacing: Add a blank line after this statement.", severity="warn", fix_kind="safe"),
     // Biome attaches every edit in a file to its first diagnostic. One
     // suppression could then block other fixes or let its own gap be edited.
     // Only report in files that suppress this plugin.

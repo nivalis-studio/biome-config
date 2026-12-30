@@ -1,6 +1,10 @@
 // biome-ignore lint/correctness/noUndeclaredDependencies: Biome provides this module when it loads a plugin.
 import { ast, defineRule, registerDiagnostic } from '@biomejs/runtime/plugin';
 
+// Biome labels every plugin finding "plugin". Name the rule as biome-ignore expects it.
+const warn = (rule, node, message) =>
+  registerDiagnostic(node, 'warning', `lint/plugin/${rule}: ${message}`);
+
 const blocks = new Set([
   'JS_BLOCK_STATEMENT',
   'JS_CLASS_DECLARATION',
@@ -117,9 +121,9 @@ const checkGap = (statement, reason, previous, getSource) => {
 
   const suffix = comment ? ', above the comment.' : '.';
 
-  registerDiagnostic(
+  warn(
+    'paddingBetweenStatements',
     comment ?? statement,
-    'warning',
     `Add a blank line ${reason}${suffix}`,
   );
 };
@@ -256,9 +260,9 @@ const checkWrapper = (fn, call, { filePath, sourceType }) => {
       ? 'its return type with a JSDoc @returns tag'
       : 'its return type';
 
-    registerDiagnostic(
+    warn(
+      'redundantForwarding',
       name,
-      'warning',
       `This wrapper forwards every argument to ${call.callee.text}. If it is internal, call ${call.callee.text} directly. If callers depend on this name, keep it and declare ${contract}, which clears this warning.`,
     );
   }
@@ -321,16 +325,16 @@ const checkMapping = (fn, result) => {
     const field = repeatedField(result, item);
 
     if (field) {
-      registerDiagnostic(
+      warn(
+        'redundantForwarding',
         field,
-        'warning',
         'The spread may already copy this field. Check for getters and inherited properties before removing the repeated assignment.',
       );
     }
   } else if (item === result.text) {
-    registerDiagnostic(
+    warn(
+      'redundantForwarding',
       result,
-      'warning',
       'This map returns each item unchanged. Remove the pass if the caller can reuse the collection. Preserve an intentional copy or lazy iterator.',
     );
   }
@@ -383,9 +387,9 @@ export const noPlaceholderImplementation = defineRule({
       message?.kind === 'JS_STRING_LITERAL_EXPRESSION' &&
       placeholder.test(message.valueToken.slice(1, -1).trim())
     ) {
-      registerDiagnostic(
+      warn(
+        'noPlaceholderImplementation',
         message,
-        'warning',
         'Implement the missing behavior. If this operation is unsupported by design, identify the operation and explain the limitation.',
       );
     }
@@ -403,9 +407,9 @@ export const noSilentCatch = defineRule({
       clause.body?.statements.length === 1 &&
       silentReturn.test(clause.body.text)
     ) {
-      registerDiagnostic(
+      warn(
+        'noSilentCatch',
         clause.body,
-        'warning',
         'This catch silently returns for every error. Handle the expected failure and propagate unexpected ones, or explain why every failure is safe to ignore.',
       );
     }

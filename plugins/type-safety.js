@@ -1,6 +1,10 @@
 // biome-ignore lint/correctness/noUndeclaredDependencies: Biome provides this module when it loads a plugin.
 import { ast, defineRule, registerDiagnostic } from '@biomejs/runtime/plugin';
 
+// Biome labels every plugin finding "plugin". Name the rule as biome-ignore expects it.
+const warn = (rule, node, message) =>
+  registerDiagnostic(node, 'warning', `lint/plugin/${rule}: ${message}`);
+
 const assertions = ['TS_AS_EXPRESSION', 'TS_TYPE_ASSERTION_EXPRESSION'];
 
 export const noDoubleAssertion = defineRule({
@@ -20,9 +24,9 @@ export const noDoubleAssertion = defineRule({
       inner.ty?.kind === 'TS_UNKNOWN_TYPE' ||
       inner.ty?.kind === 'TS_ANY_TYPE'
     ) {
-      registerDiagnostic(
+      warn(
+        'noDoubleAssertion',
         inner.ty,
-        'warning',
         'Replace the double assertion with a type guard or validation. For mocks, check the fixture against its response type.',
       );
     }
@@ -44,9 +48,9 @@ const checkExpectError = comment => {
     .trim();
 
   if (reason.length < minDescription) {
-    registerDiagnostic(
+    warn(
+      'explainSuppressions',
       comment,
-      'warning',
       'Explain the expected TypeScript error in at least 10 characters, or fix the type and remove the directive.',
     );
   }
@@ -80,7 +84,7 @@ const checkComment = comment => {
   const issue = suppressionIssue(comment.text);
 
   if (issue) {
-    registerDiagnostic(comment, 'warning', issue);
+    warn('explainSuppressions', comment, issue);
   } else {
     checkExpectError(comment);
   }

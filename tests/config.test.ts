@@ -48,6 +48,19 @@ type Diagnostic = {
   severity: string;
 };
 
+const pluginRules = [
+  'explainSuppressions',
+  'no-self-assertion',
+  'noDoubleAssertion',
+  'noPlaceholderImplementation',
+  'noSilentCatch',
+  'paddingBetweenStatements',
+  'redundantForwarding',
+  'statement-spacing',
+].map(name => `lint/plugin/${name}`);
+
+const ruleOf = ({ message }: Diagnostic) => message.split(': ')[0];
+
 const run = (file: string, ...args: Array<string>) => {
   const result = spawnSync(
     biome,
@@ -70,6 +83,10 @@ const run = (file: string, ...args: Array<string>) => {
   );
 
   expect(pluginErrors).toEqual([]);
+
+  const named = report.diagnostics.filter(d => d.category === 'plugin');
+
+  expect(pluginRules).toEqual(expect.arrayContaining(named.map(ruleOf)));
 
   return report.diagnostics;
 };
@@ -534,10 +551,52 @@ test.each([
   const findings = lint(file, source);
 
   expect(findings.map(d => d.message)).toContain(
-    'Add a blank line after the declarations, above the comment.',
+    'lint/plugin/paddingBetweenStatements: Add a blank line after the declarations, above the comment.',
   );
   run(file, 'lint', '--write');
   expect(readFileSync(join(cwd, file), 'utf8')).toBe(source);
+});
+
+test('each message names the rule that biome-ignore needs to silence only that rule', () => {
+  const double = 'input as unknown as number';
+  const fixtures = {
+    'lint/plugin/explainSuppressions': `// @ts-expect-error\nread(${double});`,
+    'lint/plugin/no-self-assertion': `expect(1).toBe(1), ${double};`,
+    'lint/plugin/noDoubleAssertion': `expect(1).toBe(1), ${double};`,
+    'lint/plugin/noPlaceholderImplementation': `throw new Error('TODO', ${double});`,
+    'lint/plugin/noSilentCatch': `try { read(${double}); } catch { return; }`,
+    'lint/plugin/paddingBetweenStatements': `const a = 1;\n// @ts-ignore\nread(${double});`,
+    'lint/plugin/redundantForwarding': `const load = id => read(id), b = ${double};`,
+    'lint/plugin/statement-spacing': `const a = ${double};\nread(a);`,
+  };
+
+  expect(Object.keys(fixtures)).toEqual(pluginRules);
+
+  for (const [rule, code] of Object.entries(fixtures)) {
+    const findings = (body: Array<string>) =>
+      lint(
+        'named.test.ts',
+        ['export function example(input) {', ...body, '}', ''].join('\n'),
+      ).filter(d => d.category === 'plugin');
+    const lines = code.split('\n');
+    const before = findings(lines);
+    const reported = before.find(d => ruleOf(d) === rule);
+
+    if (!reported) {
+      throw new Error(`${rule} did not report its fixture`);
+    }
+
+    // Line 1 is the function header, so this inserts above the reported line.
+    const suppressed = lines.toSpliced(
+      reported.location.start.line - 2,
+      0,
+      `// biome-ignore ${rule}: This fixture silences one rule.`,
+    );
+
+    expect(findings(suppressed).map(ruleOf)).toEqual(
+      before.map(ruleOf).filter(name => name !== rule),
+    );
+  }
 });
 
 test('flag double assertions and short directives without flagging strings, single assertions or documented negative tests', () => {

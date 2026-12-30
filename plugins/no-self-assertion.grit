@@ -7,5 +7,5 @@ language js
     r"^'[^']*'$",
     r"^\x22[^\x22]*\x22$"
   },
-  register_diagnostic(span=$assertion, message="Both sides of this assertion are identical. Assert an observable result from the code under test.", severity="warn")
+  register_diagnostic(span=$assertion, message="lint/plugin/no-self-assertion: Both sides of this assertion are identical. Assert an observable result from the code under test.", severity="warn")
 }
