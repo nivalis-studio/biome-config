@@ -62,9 +62,10 @@ const boundary = (previous, current) => {
 
 // Keep manual warnings for gaps outside statement-spacing.grit's safe subset.
 const maxFixableStatements = 99;
-const cleanGap = /^\r?\n(?:[ \t]*\/\/[^\r\n]*\r?\n)*[ \t]*[^ \t\r\n/}]/;
+const cleanGap =
+  /^[ \t]*(?:\r?\n(?:[ \t]*\/\/[^\r\n]*\r?\n)*[ \t]*)?[^ \t\r\n/}]/;
 const directiveGap =
-  /^\r?\n(?:[ \t]*\/\/[^\r\n]*\r?\n)*[ \t]*\/\/[ \t]*(?:[@#/]|(?:biome|c8|cspell|deno|eslint|istanbul|node:|noinspection|oxlint|prettier|spell-checker|tslint|turbopack|v8|webpack)|[\w-]+-(?:disable|enable|expect|ignore))/;
+  /^[ \t]*\r?\n(?:[ \t]*\/\/[^\r\n]*\r?\n)*[ \t]*\/\/[ \t]*(?:[@#/]|(?:biome|c8|cspell|deno|eslint|istanbul|node:|noinspection|oxlint|prettier|spell-checker|tslint|turbopack|v8|webpack)|[\w-]+-(?:disable|enable|expect|ignore))/;
 
 // Empty when no gap in this list can be fixed.
 const fixableSource = ({ parent: body }) =>
@@ -192,6 +193,8 @@ const simpleParameters = fn => {
   return (params.items ?? [params]).map(parameterName);
 };
 
+const statementLists = new Set(['JS_MODULE_ITEM_LIST', 'JS_STATEMENT_LIST']);
+
 const routeFile = /(?:^|[/\\])route\.[cm]?[jt]sx?$/;
 const httpMethods = new Set([
   'GET',
@@ -203,7 +206,20 @@ const httpMethods = new Set([
   'OPTIONS',
 ]);
 
-const checkWrapper = (fn, call, filePath) => {
+// JavaScript has no annotations. Accept the JSDoc on the enclosing statement.
+const typedJsdoc = /^\/\*\*[\s\S]*@(?:returns?|type)\b/;
+
+const hasTypedJsdoc = node => {
+  let statement = node;
+
+  while (statement.parent && !statementLists.has(statement.parent.kind)) {
+    statement = statement.parent;
+  }
+
+  return statement.leadingTrivia().some(piece => typedJsdoc.test(piece.text));
+};
+
+const checkWrapper = (fn, call, { filePath, sourceType }) => {
   // A method call can bind a receiver. A callback can intentionally limit arity.
   const owner = fn.parent?.parent;
   const variable = owner?.kind === 'JS_VARIABLE_DECLARATOR' ? owner : undefined;
@@ -230,10 +246,20 @@ const checkWrapper = (fn, call, filePath) => {
     params.every((param, index) => param && param === args[index].text) &&
     !params.includes(call.callee.text)
   ) {
+    const isScript = sourceType.language.kind === 'javascript';
+
+    if (isScript && hasTypedJsdoc(fn)) {
+      return;
+    }
+
+    const contract = isScript
+      ? 'its return type with a JSDoc @returns tag'
+      : 'its return type';
+
     registerDiagnostic(
       name,
       'warning',
-      `This wrapper forwards every argument to ${call.callee.text}. If it is internal, call ${call.callee.text} directly. If callers depend on this name, keep it and declare its return type, which clears this warning.`,
+      `This wrapper forwards every argument to ${call.callee.text}. If it is internal, call ${call.callee.text} directly. If callers depend on this name, keep it and declare ${contract}, which clears this warning.`,
     );
   }
 };
@@ -312,7 +338,7 @@ const checkMapping = (fn, result) => {
 
 export const redundantForwarding = defineRule({
   query: ast('JS_FUNCTION_DECLARATION', 'JS_ARROW_FUNCTION_EXPRESSION'),
-  run(fn, { filePath }) {
+  run(fn, context) {
     if (
       fn.asyncToken ||
       fn.starToken ||
@@ -329,7 +355,7 @@ export const redundantForwarding = defineRule({
         : expression;
 
     if (result?.kind === 'JS_CALL_EXPRESSION') {
-      checkWrapper(fn, result, filePath);
+      checkWrapper(fn, result, context);
     } else if (
       result?.kind === 'JS_IDENTIFIER_EXPRESSION' ||
       result?.kind === 'JS_OBJECT_EXPRESSION'
