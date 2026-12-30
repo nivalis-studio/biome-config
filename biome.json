@@ -582,6 +582,7 @@
 				"noUnsafePlusOperands": "error",
 				"useNullishCoalescing": {
 					"level": "error",
+					"fix": "unsafe",
 					"options": { "ignorePrimitives": true, "ignoreTernaryTests": true }
 				},
 				"useStringStartsEndsWith": "error",

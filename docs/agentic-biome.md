@@ -14,6 +14,7 @@ The [agent trials](agent-trials.md) show how sessions respond to the messages.
 | How should consumers install it? | [Public configurations](public-biome-configs.md), [packed consumer tests](../tests/config.test.ts) | A single `extends` entry loads all defaults. A consumer can override an individual native rule. |
 | Can we reuse published plugins? | [Public plugin review and compatibility probes](public-biome-plugins.md) | Use native rules first. Bundle small local plugins for the gaps. A team-wide cast ban would also reject intentional code. |
 | Which extra native rules earn a place? | Trials on installed consumers | Warn about undeclared dependencies. Leave unresolved imports to TypeScript and single casts to review. |
+| What does it cost to adopt? | Trial in four installed projects | Release it, upgrade project by project, and turn off the relative import rule where there is no alias yet. |
 | Can we restore statement spacing? | [Regression tests](../tests/config.test.ts) | Apply verified blank-line edits with Biome. Leave ambiguous gaps as warnings. |
 
 The [installation guide](../README.md#installation) and [package manifest](../package.json) require Biome 2.6.12 or a later 2.x release. The [shared Insights workflow](../AGENTS.md) has a separate compatibility requirement for callers still on 2.4.10. Installing the new preset requires upgrading older CLIs. No second linter, agent skill or separately installed plugin is part of the design.
