@@ -61,7 +61,9 @@ const boundary = (previous, current) => {
 
 // Keep manual warnings for gaps outside statement-spacing.grit's safe subset.
 const maxFixableStatements = 99;
-const cleanGap = /^\r?\n[ \t]*[^ \t\r\n/}]/;
+const cleanGap = /^\r?\n(?:[ \t]*\/\/[^\r\n]*\r?\n)*[ \t]*[^ \t\r\n/}]/;
+const directiveGap =
+  /^\r?\n(?:[ \t]*\/\/[^\r\n]*\r?\n)*[ \t]*\/\/[ \t]*(?:[@#/]|(?:biome|c8|cspell|deno|eslint|istanbul|node:|noinspection|oxlint|prettier|spell-checker|tslint|turbopack|v8|webpack)|[\w-]+-(?:disable|enable|expect|ignore))/;
 
 // Empty when no gap in this list can be fixed.
 const fixableSource = ({ parent: body }) =>
@@ -79,11 +81,13 @@ const canFixGap = (source, previous) => {
   const start = source.indexOf(text);
   const end = start + text.length;
 
-  return (
-    start !== -1 &&
-    source.indexOf(text, end) === -1 &&
-    cleanGap.test(source.slice(end))
-  );
+  if (start === -1 || source.indexOf(text, end) !== -1) {
+    return false;
+  }
+
+  const gap = source.slice(end);
+
+  return cleanGap.test(gap) && !directiveGap.test(gap);
 };
 
 // Comments belong to the following statement. Count only real blank lines,
@@ -105,7 +109,7 @@ const checkGap = (statement, reason, previous, getSource) => {
     }
   }
 
-  if (!comment && canFixGap(getSource(), previous)) {
+  if (canFixGap(getSource(), previous)) {
     return;
   }
 

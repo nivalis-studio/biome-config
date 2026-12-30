@@ -33,11 +33,13 @@ pattern gap($body, $items) {
       },
       and { $prev <: JsVariableStatement(), $next <: not JsVariableStatement() }
     },
-    // Require a unique statement and one clean line break. Preserve comments,
-    // trailing whitespace and ambiguous boundaries for manual review.
+    // Require a unique statement and one clean line break. Plain line comments
+    // stay attached to the next statement. Leave directives, block comments,
+    // trailing comments and ambiguous boundaries for manual review.
     $parts = split($body, separator=$prev),
     $parts <: [$left, $right],
-    $right <: r"(?s)^(\r?\n)[ \t]*[^ \t\r\n/}].*$"($newline),
+    $right <: r"(?s)^(\r?\n)(?:[ \t]*//[^\r\n]*\r?\n)*[ \t]*[^ \t\r\n/}].*$"($newline),
+    $right <: not r"(?s)^\r?\n(?:[ \t]*//[^\r\n]*\r?\n)*[ \t]*//[ \t]*(?:[@#/]|(?:biome|c8|cspell|deno|eslint|istanbul|node:|noinspection|oxlint|prettier|spell-checker|tslint|turbopack|v8|webpack)|[\w-]+-(?:disable|enable|expect|ignore)).*$",
     register_diagnostic(span=$prev, message="Add a blank line after this statement.", severity="warn", fix_kind="safe"),
     $prev => `$prev$newline`
   }
