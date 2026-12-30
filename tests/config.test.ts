@@ -170,6 +170,26 @@ export const items = list || [];
   expect(readFileSync(join(cwd, 'nullish.ts'), 'utf8')).toContain('list || []');
 });
 
+test('warn about empty object fallbacks in object spreads, allowing array fallbacks and real defaults', () => {
+  const findings = lint(
+    'spread-fallback.ts',
+    `export const merge = (
+  options?: { verbose?: boolean },
+  items?: Array<number>,
+) => ({
+  nullish: { ...(options ?? {}) },
+  falsy: { ...(options || {}) },
+  plain: { ...options },
+  defaults: { ...(options ?? { verbose: true }) },
+  list: [...(items ?? [])],
+});
+`,
+  ).filter(d => d.category === 'lint/nursery/noUselessFallbackInSpread');
+
+  expect(findings.map(d => d.location.start.line)).toEqual([5, 6]);
+  expect(new Set(findings.map(d => d.severity))).toEqual(new Set(['warning']));
+});
+
 test('consumers can disable the import rule while keeping the other defaults', () => {
   writeFileSync(
     join(cwd, 'relative.json'),

@@ -573,6 +573,7 @@
 				"noSinglePromiseInPromiseMethods": "error",
 				"noUselessAwait": "error",
 				"noUselessTypeAssertion": "error",
+				"noUselessFallbackInSpread": "warn",
 				"useSetSize": "error",
 				"useObjectFromEntries": "error",
 
@@ -611,7 +612,10 @@
 				"usePromiseParamNames": "off",
 				"useRegexIgnoreCase": "off",
 
-				"noDuplicateLogicalOperands": "off"
+				"noDuplicateLogicalOperands": "off",
+				"noRedundantTypeConstituents": "off",
+				"noUselessSpread": "off",
+				"noUselessTypeConversion": "off"
 			},
 			"style": {
 				"preset": "recommended",
