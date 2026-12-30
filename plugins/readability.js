@@ -1,3 +1,4 @@
+// biome-ignore lint/correctness/noUndeclaredDependencies: Biome provides this module when it loads a plugin.
 import { ast, defineRule, registerDiagnostic } from '@biomejs/runtime/plugin';
 
 const blocks = new Set([
