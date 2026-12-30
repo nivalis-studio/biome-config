@@ -485,10 +485,16 @@ export const changed = rows.map(row => ({ ...row, id: row.other }));
 export function fetchPair(a: string, b: string) {
   return readPair(a, b);
 }
+
+export const kept = (input: string): string => read(input);
 `,
   );
 
+  // The message tells agents that a declared return type clears the warning.
   expect(pluginLines(findings)).toEqual([1, 9, 12, 15]);
+  expect(findings.map(d => d.message).join('\n')).toContain(
+    'declare its return type, which clears this warning',
+  );
   expect(
     pluginLines(
       lint(

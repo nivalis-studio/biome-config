@@ -232,7 +232,7 @@ const checkWrapper = (fn, call, filePath) => {
     registerDiagnostic(
       name,
       'warning',
-      `This wrapper forwards every argument to ${call.callee.text}. Check callers and public exports before inlining it. Keep it if it protects a contract.`,
+      `This wrapper forwards every argument to ${call.callee.text}. If it is internal, call ${call.callee.text} directly. If callers depend on this name, keep it and declare its return type, which clears this warning.`,
     );
   }
 };
