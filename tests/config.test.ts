@@ -146,10 +146,7 @@ export function load() {
 `;
   const findings = lint('dense.ts', source);
 
-  expect(pluginLines(findings)).toEqual([2, 6, 7, 11]);
-  expect(findings.map(d => d.message)).toContain(
-    'Add a blank line before return, above the comment.',
-  );
+  expect(pluginLines(findings)).toEqual([2, 6, 7, 10]);
 
   const spaced = source
     .replace('import', '\nimport')
@@ -292,7 +289,7 @@ test('padding preserves CRLF and tabs when linting without formatting', () => {
   );
 });
 
-test('leave comments attached and never edit a return inside a template', () => {
+test('insert above a line comment and never edit a return inside a template', () => {
   const file = 'comments.ts';
   const source = `export function read() {
   load();
@@ -308,7 +305,74 @@ return fake;\`;
 }
 `;
 
-  expect(pluginLines(lint(file, source))).toEqual([3]);
+  expect(pluginLines(lint(file, source))).toEqual([2]);
+  run(file, 'lint', '--write');
+  expect(readFileSync(join(cwd, file), 'utf8')).toBe(
+    source.replace('  // Keep', '\n  // Keep'),
+  );
+});
+
+test('insert above a comment group, preserving CRLF, tabs and later suppressions', () => {
+  const file = 'comment-group.ts';
+  const source = [
+    'export function read() {',
+    '\tconst key = load();',
+    '\t// Ignore stale keys. See #12 and @/lib/cache.',
+    '\t//',
+    '\t// return early when nothing changed;',
+    '\tif (key) {',
+    '\t\tsave(key);',
+    '\t}',
+    '',
+    '\t// biome-ignore lint/suspicious/noDebugger: This fixture checks its target.',
+    '\tdebugger;',
+    '}',
+    '',
+  ].join('\r\n');
+  const expected = source.replace('\t// Ignore', '\r\n\t// Ignore');
+  const before = lint(file, source);
+
+  expect(pluginLines(before)).toEqual([2]);
+  expect(before.map(d => d.category)).not.toContain(
+    'lint/suspicious/noDebugger',
+  );
+
+  for (const _pass of [1, 2]) {
+    run(file, 'lint', '--write');
+    expect(readFileSync(join(cwd, file), 'utf8')).toBe(expected);
+  }
+
+  const after = run(file, 'lint');
+
+  expect(pluginLines(after)).toEqual([]);
+  expect(after.map(d => d.category)).not.toContain(
+    'lint/suspicious/noDebugger',
+  );
+});
+
+test.each([
+  '// biome-ignore lint/suspicious/noDebugger: This fixture checks its target.',
+  '// @ts-expect-error: the fixture passes an invalid key on purpose.',
+  '// eslint-disable-next-line no-debugger',
+  '// react-doctor-disable-next-line react-doctor/no-effect',
+  '// Explain the stop.\n  // prettier-ignore',
+  '/// <reference types="node" />',
+  '/** Documents the next statement. */',
+  '/* Explain the stop. */',
+  '// Explain the stop.\n  /* Then more. */',
+])('leave the gap above %j for manual review', comment => {
+  const file = 'attached.ts';
+  const source = `export function read() {
+  const key = load();
+  ${comment}
+  debugger;
+}
+`;
+  const findings = lint(file, source);
+
+  expect(findings.map(d => d.message)).toContain(
+    'Add a blank line after the declarations, above the comment.',
+  );
   run(file, 'lint', '--write');
   expect(readFileSync(join(cwd, file), 'utf8')).toBe(source);
 });

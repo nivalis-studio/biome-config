@@ -28,7 +28,7 @@ Run `pnpm exec biome check --reporter=concise <files>` on the files you edited. 
 
 The bundled plugins emit warnings. Inside functions and blocks, `biome check --write` inserts blank lines around control flow, after a group of declarations and before `return`, `break` or `continue`. Consecutive variable declarations stay together.
 
-The fix requires a unique preceding statement and a single clean line break. Review gaps at module scope, around comments or repeated statements, and in bodies with 100 or more direct statements manually. The size limit bounds the work Biome does when searching for adjacent statements.
+The fix requires a unique preceding statement and a single clean line break. Plain `//` comments stay attached to the statement below them. Review gaps at module scope, in `switch` cases, after directives, around other comments, suppressions or repeated statements, and in bodies with 100 or more direct statements manually. The size limit bounds the work Biome does when searching for adjacent statements.
 
 | When Biome flags                                    | What to do                                                                                                                                                    |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
