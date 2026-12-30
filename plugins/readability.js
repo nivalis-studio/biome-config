@@ -63,16 +63,18 @@ const boundary = (previous, current) => {
 const maxFixableStatements = 99;
 const cleanGap = /^\r?\n[ \t]*[^ \t\r\n/}]/;
 
-const canFixGap = (body, previous) => {
-  if (
-    !previous ||
-    (body.kind !== 'JS_FUNCTION_BODY' && body.kind !== 'JS_BLOCK_STATEMENT') ||
-    body.statements.length > maxFixableStatements
-  ) {
+// Empty when no gap in this list can be fixed.
+const fixableSource = ({ parent: body }) =>
+  (body?.kind === 'JS_FUNCTION_BODY' || body?.kind === 'JS_BLOCK_STATEMENT') &&
+  body.statements.length <= maxFixableStatements
+    ? body.text
+    : '';
+
+const canFixGap = (source, previous) => {
+  if (!(previous && source)) {
     return false;
   }
 
-  const source = body.text;
   const text = previous.text;
   const start = source.indexOf(text);
   const end = start + text.length;
@@ -86,7 +88,7 @@ const canFixGap = (body, previous) => {
 
 // Comments belong to the following statement. Count only real blank lines,
 // never newlines inside a block comment.
-const checkGap = (statement, reason, previous) => {
+const checkGap = (statement, reason, previous, getSource) => {
   let newline = false;
   let comment;
 
@@ -103,7 +105,7 @@ const checkGap = (statement, reason, previous) => {
     }
   }
 
-  if (!comment && canFixGap(statement.parent.parent, previous)) {
+  if (!comment && canFixGap(getSource(), previous)) {
     return;
   }
 
@@ -121,13 +123,21 @@ export const paddingBetweenStatements = defineRule({
   run(list) {
     let previous;
     let previousKind = list.parent?.directives?.at(-1)?.kind;
+    let source;
+
+    // Reading the body per gap is quadratic in large functions. Read it once.
+    const getSource = () => {
+      source ??= fixableSource(list);
+
+      return source;
+    };
 
     for (const statement of list.children()) {
       const current = statementKind(statement);
       const reason = previousKind && boundary(previousKind, current);
 
       if (reason) {
-        checkGap(statement, reason, previous);
+        checkGap(statement, reason, previous, getSource);
       }
 
       previous = statement;
