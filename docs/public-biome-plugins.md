@@ -2,7 +2,7 @@
 
 [Preset decisions and research index](agentic-biome.md) · 30 December 2026
 
-**No third-party plugin was selected for the shared preset.** The [final design](agentic-biome.md) bundles local plugins for the narrower checks. For a team that wants to ban TypeScript casts, try Biome’s [`nursery.noUnsafeTypeAssertion`](https://biomejs.dev/linter/rules/no-unsafe-type-assertion/) first. It exempts const assertions and requires 2.5.9+. Our [2.6.11 config](https://github.com/nivalis-studio/biome-config/blob/75556571b4c62499a5a3b5592f0cfa0e8b113173/biome.json) already rejects *redundant* casts with [`noUselessTypeAssertion`](https://biomejs.dev/linter/rules/no-useless-type-assertion/). A broader ban is a policy change. For [2.4.10 callers](../AGENTS.md), the first plugin below is a possible interim option.
+**No third-party plugin was selected for the shared preset.** The native cast rule below was tried and left off. The [final design](agentic-biome.md) bundles local plugins for the narrower checks. For a team that wants to ban TypeScript casts, try Biome’s [`nursery.noUnsafeTypeAssertion`](https://biomejs.dev/linter/rules/no-unsafe-type-assertion/) first. It exempts const assertions and requires 2.5.9+. Our [2.6.11 config](https://github.com/nivalis-studio/biome-config/blob/75556571b4c62499a5a3b5592f0cfa0e8b113173/biome.json) already rejects *redundant* casts with [`noUselessTypeAssertion`](https://biomejs.dev/linter/rules/no-useless-type-assertion/). A broader ban is a policy change. For [2.4.10 callers](../AGENTS.md), the first plugin below is a possible interim option.
 
 ## What counts and how popular it is
 

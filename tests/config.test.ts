@@ -108,6 +108,48 @@ import 'some-package';
   expect(restricted.map(d => d.severity)).toEqual(['error', 'error', 'error']);
 });
 
+test('warn about packages missing from the nearest manifest, allowing workspace packages, aliases and built-ins', () => {
+  const app = join(cwd, 'packages/app');
+
+  mkdirSync(join(app, 'src'), { recursive: true });
+  writeFileSync(
+    join(cwd, 'package.json'),
+    JSON.stringify({ devDependencies: { 'root-only': '1.0.0' } }),
+  );
+  writeFileSync(
+    join(app, 'package.json'),
+    JSON.stringify({
+      dependencies: { '@acme/ui': 'workspace:*', declared: '1.0.0' },
+      devDependencies: { '@types/typed': '1.0.0', 'test-tool': '1.0.0' },
+    }),
+  );
+
+  const findings = lint(
+    'packages/app/src/index.ts',
+    `import 'declared';
+import 'declared/sub';
+import '@acme/ui';
+import type { Typed } from 'typed';
+import 'test-tool';
+import '@/lib/utils';
+import '#insights/report';
+import 'node:fs';
+import 'bun:test';
+import 'root-only';
+import 'missing';
+
+export type Item = Typed;
+`,
+  ).filter(d => d.category === 'lint/correctness/noUndeclaredDependencies');
+
+  rmSync(join(cwd, 'package.json'));
+
+  expect(findings.map(d => [d.location.start.line, d.severity])).toEqual([
+    [10, 'warning'],
+    [11, 'warning'],
+  ]);
+});
+
 test('consumers can disable the import rule while keeping the other defaults', () => {
   writeFileSync(
     join(cwd, 'relative.json'),

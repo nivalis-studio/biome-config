@@ -2,7 +2,9 @@
 
 [Preset decisions and research index](agentic-biome.md) · 30 December 2026
 
-**Proposed experiment on the 2.6.11 baseline.** Enable `noUndeclaredDependencies` as a warning in one workspace package. Review missing manifest entries before testing `noUnresolvedImports` separately. [Nivalis disables both checks](https://github.com/nivalis-studio/biome-config/blob/75556571b4c62499a5a3b5592f0cfa0e8b113173/biome.json#L480-L490). Ultracite [enables the first in core](https://github.com/haydenbleasel/ultracite/blob/b2b50d48d4c48906ac3db88086e0748637f90098/packages/cli/config/biome/core/biome.jsonc#L295-L297) and [disables the second there](https://github.com/haydenbleasel/ultracite/blob/b2b50d48d4c48906ac3db88086e0748637f90098/packages/cli/config/biome/core/biome.jsonc#L337-L340), then [enables it in the optional type-aware preset](https://github.com/haydenbleasel/ultracite/blob/b2b50d48d4c48906ac3db88086e0748637f90098/packages/cli/config/biome/type-aware/biome.jsonc#L5-L10).
+**Tried on 30 December 2026.** The first rule is now a default warning and the second stays off.
+
+**Original proposal on the 2.6.11 baseline.** Enable `noUndeclaredDependencies` as a warning in one workspace package. Review missing manifest entries before testing `noUnresolvedImports` separately. [Nivalis disables both checks](https://github.com/nivalis-studio/biome-config/blob/75556571b4c62499a5a3b5592f0cfa0e8b113173/biome.json#L480-L490). Ultracite [enables the first in core](https://github.com/haydenbleasel/ultracite/blob/b2b50d48d4c48906ac3db88086e0748637f90098/packages/cli/config/biome/core/biome.jsonc#L295-L297) and [disables the second there](https://github.com/haydenbleasel/ultracite/blob/b2b50d48d4c48906ac3db88086e0748637f90098/packages/cli/config/biome/core/biome.jsonc#L337-L340), then [enables it in the optional type-aware preset](https://github.com/haydenbleasel/ultracite/blob/b2b50d48d4c48906ac3db88086e0748637f90098/packages/cli/config/biome/type-aware/biome.jsonc#L5-L10).
 
 ## What the two checks catch
 

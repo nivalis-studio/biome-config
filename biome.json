@@ -510,7 +510,7 @@
 				"noVueReservedProps": "error",
 
 				"noSolidDestructuredProps": "off",
-				"noUndeclaredDependencies": "off",
+				"noUndeclaredDependencies": "warn",
 				"noProcessGlobal": "off",
 				"noNodejsModules": "off",
 				"noPrivateImports": "off",
