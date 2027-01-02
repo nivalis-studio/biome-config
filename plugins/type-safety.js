@@ -6,17 +6,48 @@ const warn = (rule, node, message) =>
   registerDiagnostic(node, 'warning', `lint/plugin/${rule}: ${message}`);
 
 const assertions = ['TS_AS_EXPRESSION', 'TS_TYPE_ASSERTION_EXPRESSION'];
+const functions = new Set([
+  'JS_ARROW_FUNCTION_EXPRESSION',
+  'JS_FUNCTION_EXPRESSION',
+  'JS_METHOD_OBJECT_MEMBER',
+]);
+const testFile = /(?:\.(?:test|spec)\.[cm]?[jt]sx?|[/\\]__tests__[/\\].*)$/;
+
+const unwrap = node => {
+  let inner = node;
+
+  while (inner?.kind === 'JS_PARENTHESIZED_EXPRESSION') {
+    inner = inner.expression;
+  }
+
+  return inner;
+};
+
+const hasFunction = node =>
+  functions.has(node.kind) || [...node.children()].some(hasFunction);
+
+const isPlainData = value =>
+  (value?.elements ?? value?.members)?.length > 0 && !hasFunction(value);
+
+// Undeclared globals have no type to narrow. In tests, a stub of a large
+// interface rarely has a better form, but plain data can be checked.
+const isAccepted = (value, filePath) => {
+  if (value?.text === 'globalThis' || value?.text === 'window') {
+    return true;
+  }
+
+  return testFile.test(filePath) && !isPlainData(value);
+};
 
 export const noDoubleAssertion = defineRule({
   query: ast(...assertions),
-  run(node) {
-    let inner = node.expression;
+  run(node, { filePath }) {
+    const inner = unwrap(node.expression);
 
-    while (inner?.kind === 'JS_PARENTHESIZED_EXPRESSION') {
-      inner = inner.expression;
-    }
-
-    if (!assertions.includes(inner?.kind)) {
+    if (
+      !assertions.includes(inner?.kind) ||
+      isAccepted(unwrap(inner.expression), filePath)
+    ) {
       return;
     }
 

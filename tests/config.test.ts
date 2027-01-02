@@ -560,7 +560,7 @@ test.each([
 });
 
 test('each message names the rule that biome-ignore needs to silence only that rule', () => {
-  const double = 'input as unknown as number';
+  const double = '[1] as unknown as number';
   const fixtures = {
     'lint/plugin/complexLoopSource': `for (const x of read(${double}).map(f).sort()) { visit(x); }`,
     'lint/plugin/explainSuppressions': `// @ts-expect-error\nread(${double});`,
@@ -621,6 +621,21 @@ export const four = 1;
   expect(
     pluginLines(lint('first.ts', '// @ts-expect-error\nexport const x = 1;')),
   ).toEqual([1]);
+});
+
+test('allow double assertions on globals, and on stubs in tests', () => {
+  const source = `export const flags = globalThis as unknown as Flags;
+export const size = (window as unknown as Sized).size;
+export const cart = { id: '1', lines: [] } as unknown as Cart;
+export const list = [1] as unknown as Ids;
+export const db = { find: () => null } as unknown as Db;
+export const store = { find() { return null; } } as unknown as Db;
+export const none = {} as unknown as Db;
+export const api = client as unknown as Db;
+`;
+
+  expect(pluginLines(lint('stubs.ts', source))).toEqual([3, 4, 5, 6, 7, 8]);
+  expect(pluginLines(lint('stubs.test.ts', source))).toEqual([3, 4]);
 });
 
 test('test checks stay scoped and distinguish constants from actual observations', () => {
