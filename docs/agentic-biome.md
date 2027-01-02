@@ -11,11 +11,11 @@ The [agent trials](agent-trials.md) show how sessions respond to the messages.
 | Question | Evidence | Decision |
 | --- | --- | --- |
 | Should we replace Biome? | [Linter benchmarks and Oxlint plugin compatibility](linter-benchmarks.md) | Keep Biome for lint, formatting and assists. The three-rule template benchmark was close. Loading four ESLint plugins through Oxlint added about 834 ms over the typed baseline on that template. |
-| How should consumers install it? | [Public configurations](public-biome-configs.md), [packed consumer tests](../tests/config.test.ts) | A single `extends` entry loads all defaults. A consumer can override an individual native rule. |
+| How should consumers install it? | [Public configurations](public-biome-configs.md), [packed consumer tests](../tests/) | A single `extends` entry loads all defaults. A consumer can override an individual native rule. |
 | Can we reuse published plugins? | [Public plugin review and compatibility probes](public-biome-plugins.md) | Use native rules first. Bundle small local plugins for the gaps. A team-wide cast ban would also reject intentional code. |
 | Which extra native rules earn a place? | Trials on installed consumers, [scored findings](rule-precision.md) | Warn about undeclared dependencies. Leave unresolved imports to TypeScript and single casts to review. |
 | What does it cost to adopt? | Trial in four installed projects | Release it, upgrade project by project, and turn off the relative import rule where there is no alias yet. |
-| Can we restore statement spacing? | [Regression tests](../tests/config.test.ts) | Apply verified blank-line edits with Biome. Leave ambiguous gaps as warnings. |
+| Can we restore statement spacing? | [Regression tests](../tests/spacing.test.ts) | Apply verified blank-line edits with Biome. Leave ambiguous gaps as warnings. |
 
 The [installation guide](../README.md#installation) and [package manifest](../package.json) require Biome 2.6.12 or a later 2.x release. The [shared Insights workflow](../AGENTS.md) has a separate compatibility requirement for callers still on 2.4.10. Installing the new preset requires upgrading older CLIs. No second linter, agent skill or separately installed plugin is part of the design.
 
@@ -43,7 +43,7 @@ Use diagnostics for observable patterns. Give the agent a specific next action a
 
 ## Release considerations
 
-- Use [packed consumer tests](../tests/config.test.ts) to check plugin resolution, negative examples and repeated writes after Biome upgrades. The [JavaScript plugin API](https://biomejs.dev/guides/plugins/) is in developer preview.
+- Use [packed consumer tests](../tests/) to check plugin resolution, negative examples and repeated writes after Biome upgrades. The [JavaScript plugin API](https://biomejs.dev/guides/plugins/) is in developer preview.
 - Preserve Biome's fix classifications for interface conversion, array syntax, braces and Tailwind ordering. The [declaration-merging test](../tests/config.test.ts) exercises a case where an automatic conversion could change the program.
 - Review relative imports and existing errors before adoption.
 - Keep the remaining work focused on large-repository runtime and comment attachment. A project-wide audit, a mock migration and performance experiments require their own evidence and remain outside the preset.

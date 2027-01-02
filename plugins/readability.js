@@ -83,10 +83,7 @@ const fixableBodies = new Set([
 const moduleStarts = new Set(['JS_EXPORT', 'JS_IMPORT']);
 
 // Empty when no gap in this list can be fixed.
-const fixableSource = list => {
-  const body = list.parent;
-  const statements = [...list.children()];
-
+const fixableSource = (body, statements) => {
   if (
     !fixableBodies.has(body?.kind) ||
     statements.length > maxFixableStatements ||
@@ -151,18 +148,25 @@ const checkGap = (statement, reason, previous, getSource) => {
 export const paddingBetweenStatements = defineRule({
   query: ast('JS_MODULE_ITEM_LIST', 'JS_STATEMENT_LIST'),
   run(list) {
+    const statements = list.children();
+
+    if (statements.length === 0) {
+      return;
+    }
+
+    const body = list.parent;
     let previous;
-    let previousKind = list.parent?.directives?.at(-1)?.kind;
+    let previousKind = body?.directives?.at(-1)?.kind;
     let source;
 
     // Reading the body per gap is quadratic in large functions. Read it once.
     const getSource = () => {
-      source ??= fixableSource(list);
+      source ??= fixableSource(body, statements);
 
       return source;
     };
 
-    for (const statement of list.children()) {
+    for (const statement of statements) {
       const current = statementKind(statement);
       const reason = previousKind && boundary(previousKind, current);
 
@@ -243,7 +247,40 @@ const hasTypedJsdoc = node => {
   return statement.leadingTrivia().some(piece => typedJsdoc.test(piece.text));
 };
 
-const checkWrapper = (fn, call, { filePath, sourceType }) => {
+// A callback may deliberately drop arguments (such as an array index).
+// Follow the binding, so a shadowed name cannot hide a genuine wrapper.
+const isDirectCallOrExport = (reference, arity) => {
+  const parent = reference.syntax().parent;
+
+  if (
+    parent?.kind === 'JS_EXPORT_NAMED_SPECIFIER' ||
+    parent?.kind === 'JS_EXPORT_NAMED_SHORTHAND_SPECIFIER'
+  ) {
+    return true;
+  }
+
+  if (parent?.kind !== 'JS_IDENTIFIER_EXPRESSION') {
+    return false;
+  }
+
+  const use = parent.parent;
+
+  if (use?.kind === 'JS_EXPORT_DEFAULT_EXPRESSION_CLAUSE') {
+    return true;
+  }
+
+  // Arguments live inside JS_CALL_ARGUMENT_LIST. Only the callee is a
+  // direct child of JS_CALL_EXPRESSION.
+  if (use?.kind !== 'JS_CALL_EXPRESSION') {
+    return false;
+  }
+
+  const args = use.arguments?.args;
+
+  return args?.length === arity && !args.some(arg => arg.kind === 'JS_SPREAD');
+};
+
+const checkWrapper = (fn, call, { filePath, model, sourceType }) => {
   // A method call can bind a receiver. A callback can intentionally limit arity.
   const owner = fn.parent?.parent;
   const variable = owner?.kind === 'JS_VARIABLE_DECLARATOR' ? owner : undefined;
@@ -270,6 +307,12 @@ const checkWrapper = (fn, call, { filePath, sourceType }) => {
     params.every((param, index) => param && param === args[index].text) &&
     !params.includes(call.callee.text)
   ) {
+    const references = model.asBinding(name)?.allReferences();
+
+    if (!references?.every(ref => isDirectCallOrExport(ref, params.length))) {
+      return;
+    }
+
     const isScript = sourceType.language.kind === 'javascript';
 
     if (isScript && hasTypedJsdoc(fn)) {
@@ -361,7 +404,9 @@ const checkMapping = (fn, result) => {
 };
 
 export const redundantForwarding = defineRule({
-  query: ast('JS_FUNCTION_DECLARATION', 'JS_ARROW_FUNCTION_EXPRESSION'),
+  query: ast('JS_FUNCTION_DECLARATION', 'JS_ARROW_FUNCTION_EXPRESSION', {
+    semantic: true,
+  }),
   run(fn, context) {
     if (
       fn.asyncToken ||
@@ -439,17 +484,24 @@ export const noSilentCatch = defineRule({
 // Follow direct inputs only. Objects, callbacks and method chains have
 // their own structure. An assertion around the result adds no conversion.
 const nestedInput = call => {
-  if (
-    call?.kind === 'JS_CALL_EXPRESSION' &&
-    call.callee?.kind === 'JS_IDENTIFIER_EXPRESSION' &&
-    call.callee.text !== 'expect' &&
-    call.arguments?.args.length === 1
-  ) {
-    const [input] = call.arguments.args;
+  if (call?.kind !== 'JS_CALL_EXPRESSION') {
+    return;
+  }
 
-    if (input?.kind === 'JS_CALL_EXPRESSION') {
-      return input;
-    }
+  const callee = call.callee;
+
+  if (callee?.kind !== 'JS_IDENTIFIER_EXPRESSION') {
+    return;
+  }
+
+  const args = call.arguments?.args;
+
+  if (
+    args?.length === 1 &&
+    args[0]?.kind === 'JS_CALL_EXPRESSION' &&
+    callee.text !== 'expect'
+  ) {
+    return args[0];
   }
 };
 
@@ -457,9 +509,9 @@ export const nestedTransformations = defineRule({
   query: ast('JS_CALL_EXPRESSION'),
   run(call) {
     const second = nestedInput(call);
-    const third = nestedInput(second);
+    const third = second && nestedInput(second);
 
-    if (!nestedInput(third)) {
+    if (!(third && nestedInput(third))) {
       return;
     }
 
