@@ -530,6 +530,10 @@
 				"noUnsafeReturn": "warn",
 				"noDuplicateIfBranches": "warn",
 				"noExcessiveNestedBlocks": { "level": "warn", "options": { "max": 3 } },
+				"useEarlyContinue": {
+					"level": "warn",
+					"options": { "maximumStatements": 3 }
+				},
 				"noExcessiveStatementsPerFunction": {
 					"level": "warn",
 					"options": { "max": 35 }

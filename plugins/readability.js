@@ -415,3 +415,68 @@ export const noSilentCatch = defineRule({
     }
   },
 });
+
+// Follow direct inputs only. Objects, callbacks and method chains have
+// their own structure. An assertion around the result adds no conversion.
+const nestedInput = call => {
+  if (
+    call?.kind === 'JS_CALL_EXPRESSION' &&
+    call.callee?.kind === 'JS_IDENTIFIER_EXPRESSION' &&
+    call.callee.text !== 'expect' &&
+    call.arguments?.args.length === 1
+  ) {
+    const [input] = call.arguments.args;
+
+    if (input?.kind === 'JS_CALL_EXPRESSION') {
+      return input;
+    }
+  }
+};
+
+export const nestedTransformations = defineRule({
+  query: ast('JS_CALL_EXPRESSION'),
+  run(call) {
+    const second = nestedInput(call);
+    const third = nestedInput(second);
+
+    if (!nestedInput(third)) {
+      return;
+    }
+
+    // Only the outermost call in a longer chain should report.
+    const args = call.parent;
+
+    if (
+      args?.kind === 'JS_CALL_ARGUMENT_LIST' &&
+      nestedInput(args.parent?.parent)
+    ) {
+      return;
+    }
+
+    warn(
+      'nestedTransformations',
+      call,
+      'Four or more calls are nested directly. Name a meaningful intermediate result. Keep the same evaluation order and conditional execution.',
+    );
+  },
+});
+
+export const complexLoopSource = defineRule({
+  query: ast('JS_FOR_OF_STATEMENT'),
+  run(loop) {
+    const input = loop.expression;
+    const source =
+      input?.kind === 'JS_AWAIT_EXPRESSION' ? input.argument : input;
+
+    // Require three linked calls. A single lookup followed by entries() is common.
+    const receiver = source?.callee?.object;
+
+    if (receiver?.callee?.object?.kind === 'JS_CALL_EXPRESSION') {
+      warn(
+        'complexLoopSource',
+        source,
+        'Name the collection before the loop so the body and its input can be read separately. Keep the same evaluation order.',
+      );
+    }
+  },
+});

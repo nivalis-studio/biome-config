@@ -49,7 +49,9 @@ type Diagnostic = {
 };
 
 const pluginRules = [
+  'complexLoopSource',
   'explainSuppressions',
+  'nestedTransformations',
   'no-self-assertion',
   'noDoubleAssertion',
   'noPlaceholderImplementation',
@@ -560,7 +562,9 @@ test.each([
 test('each message names the rule that biome-ignore needs to silence only that rule', () => {
   const double = 'input as unknown as number';
   const fixtures = {
+    'lint/plugin/complexLoopSource': `for (const x of read(${double}).map(f).sort()) { visit(x); }`,
     'lint/plugin/explainSuppressions': `// @ts-expect-error\nread(${double});`,
+    'lint/plugin/nestedTransformations': `send(format(parse(read(${double}))));`,
     'lint/plugin/no-self-assertion': `expect(1).toBe(1), ${double};`,
     'lint/plugin/noDoubleAssertion': `expect(1).toBe(1), ${double};`,
     'lint/plugin/noPlaceholderImplementation': `throw new Error('TODO', ${double});`,
@@ -873,4 +877,74 @@ ${calls}
       'lint/nursery/noExcessiveStatementsPerFunction',
     ]),
   );
+});
+
+test('direct transformations count once and ignore assertion and data containers', () => {
+  const findings = lint(
+    'transforms.test.ts',
+    `expect(render(parse(read(input))));
+expect(render(parse(clean(read(input)))));
+const result = send(render(parse(clean(read(input)))));
+const data = define({ schema: field(optional(text())) });
+const rows = items.filter(active).map(label).sort(compare).slice(1);
+const price = format(round(convert(value, rate)));
+`,
+  );
+
+  expect(
+    pluginLines(
+      findings.filter(d => ruleOf(d) === 'lint/plugin/nestedTransformations'),
+    ),
+  ).toEqual([2, 3]);
+});
+
+test('loop sources distinguish a pipeline from a lookup, fallback or await', () => {
+  const findings = lint(
+    'collections.ts',
+    `async function visit(rows) {
+  for (const x of rows ?? []) { visitOne(x); }
+  for (const x of await readRows()) { visitOne(x); }
+  for (const x of Object.keys(rows).sort()) { visitOne(x); }
+  for (const x of rows.filter(active).map(label).sort()) { visitOne(x); }
+  for (const x of await load().filter(active).collect()) { visitOne(x); }
+}`,
+  );
+
+  expect(
+    pluginLines(
+      findings.filter(d => ruleOf(d) === 'lint/plugin/complexLoopSource'),
+    ),
+  ).toEqual([5, 6]);
+});
+
+test('only longer guarded loop bodies suggest continue and hooks stay unconditional', () => {
+  const findings = lint(
+    'guard.tsx',
+    `function Panel({ rows }) {
+  const locale = intlLocaleOf(useLocale());
+
+  if (!rows) { return null; }
+
+  for (const row of rows) {
+    if (row.active) { a(); b(); c(); }
+  }
+
+  for (const row of rows) {
+    if (row.active) { a(); b(); c(); d(); }
+  }
+
+  return locale;
+}`,
+  );
+
+  expect(
+    findings
+      .filter(d => d.category === 'lint/nursery/useEarlyContinue')
+      .map(d => [d.location.start.line, d.severity]),
+  ).toEqual([[11, 'warning']]);
+  expect(
+    findings.some(
+      d => d.category === 'lint/nursery/noDeclarationsBeforeEarlyExit',
+    ),
+  ).toBe(false);
 });
