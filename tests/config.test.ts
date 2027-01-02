@@ -705,29 +705,119 @@ test('observations', () => {
   expect(pluginLines(lint('sample.ts', source))).toEqual([]);
 });
 
-test('warn about tests that can pass without running an assertion', () => {
+test('leave out the rules whose findings were mostly wrong', () => {
   const findings = lint(
-    'missing.spec.ts',
-    `import { test, expect } from 'bun:test';
+    'noisy.test.tsx',
+    `import assert from 'node:assert/strict';
+import { expect, test } from 'bun:test';
+import { useEffect, useState } from 'react';
 
-test('empty', () => {
-  Math.random();
+export function Panel({ onPick, pages }) {
+  const [year, setYear] = useState(0);
+
+  useEffect(() => {
+    setYear(new Date().getFullYear());
+  }, []);
+
+  return <Row onPick={() => onPick(pages)} year={year} />;
+}
+
+test('asserts without expect', async () => {
+  for (const page of [12, 24]) {
+    await visit(page);
+  }
+
+  assert.equal(JSON.parse('1'), 1);
 });
 
-test('sometimes', () => {
-  if (Math.random()) {
-    expect(Math.random()).toBe(1);
+test('narrows before expecting', () => {
+  const result = run();
+
+  if (result.ok) {
+    expect(result.value).toBe(run());
   }
 });
 `,
   );
+  const categories = findings.map(d => d.category);
 
-  expect(findings.map(d => d.category)).toEqual(
-    expect.arrayContaining([
-      'lint/suspicious/useExpect',
-      'lint/suspicious/noConditionalExpect',
-    ]),
+  for (const rule of [
+    'performance/noAwaitInLoops',
+    'performance/noJsxPropsBind',
+    'style/noMagicNumbers',
+    'suspicious/noConditionalExpect',
+    'suspicious/useExpect',
+    'nursery/useReactCompiler',
+  ]) {
+    expect(categories).not.toContain(`lint/${rule}`);
+  }
+});
+
+test('warn about returning any in source, allowing it in tests', () => {
+  const source = `export const read = (text: string): { id: string } => {
+  return JSON.parse(text);
+};
+`;
+  const unsafe = (file: string) =>
+    lint(file, source)
+      .filter(d => d.category === 'lint/nursery/noUnsafeReturn')
+      .map(d => d.severity);
+
+  expect(unsafe('unsafe.ts')).toEqual(['warning']);
+  expect(unsafe('unsafe.test.ts')).toEqual([]);
+});
+
+test('reject skipped tests', () => {
+  const findings = lint(
+    'skipped.test.ts',
+    `import { test } from 'bun:test';
+
+test.skip('later', () => check());
+test('now', () => check());
+`,
+  ).filter(d => d.category === 'lint/suspicious/noSkippedTests');
+
+  expect(findings.map(d => [d.location.start.line, d.severity])).toEqual([
+    [3, 'error'],
+  ]);
+});
+
+test('reject imports of exports marked private, allowing unmarked ones', () => {
+  mkdirSync(join(cwd, 'private/inner'), { recursive: true });
+  writeFileSync(
+    join(cwd, 'private/inner/store.ts'),
+    `/** @private */
+export const secret = 'a';
+export const open = 'b';
+`,
   );
+
+  const findings = lint(
+    'private/reader.ts',
+    `import { secret } from './inner/store';
+import { open } from './inner/store';
+
+export const all = [secret, open];
+`,
+  ).filter(d => d.category === 'lint/correctness/noPrivateImports');
+
+  expect(findings.map(d => [d.location.start.line, d.severity])).toEqual([
+    [1, 'error'],
+  ]);
+});
+
+test('warn about source files over 1,000 lines, allowing tests and data', () => {
+  const lines = (count: number) =>
+    Array.from({ length: count }, (_, i) => `read(${i});`).join('\n');
+  const isLong = (file: string, count: number) =>
+    lint(file, `${lines(count)}\n`)
+      .filter(d => d.category === 'lint/style/noExcessiveLinesPerFile')
+      .map(d => d.severity);
+
+  expect(isLong('long.ts', 1001)).toEqual(['warning']);
+  expect(isLong('short.ts', 1000)).toEqual([]);
+  expect(isLong('long.test.ts', 1001)).toEqual([]);
+  expect(isLong('trips.mock.ts', 1001)).toEqual([]);
 });
 
 test('check --write preserves declaration merging even when style prefers type aliases', () => {
