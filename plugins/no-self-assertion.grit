@@ -1,11 +1,18 @@
 language js
 
-`expect($value).toBe($value)` as $assertion where {
+`expect($value).$method($...)` as $assertion where {
   $value <: or {
     r"^[a-zA-Z_$][a-zA-Z0-9_$]*$",
     r"^[0-9]+$",
     r"^'[^']*'$",
     r"^\x22[^\x22]*\x22$"
   },
-  register_diagnostic(span=$assertion, message="lint/plugin/no-self-assertion: Both sides of this assertion are identical. Assert an observable result from the code under test.", severity="warn")
+  $assertion <: or {
+    `expect($value).$method($value)` where {
+      $method <: r"^(?:toBe|toEqual|toStrictEqual)$"
+    },
+    `expect(true).toBeTruthy()`,
+    `expect(false).toBeFalsy()`
+  },
+  register_diagnostic(span=$assertion, message="lint/plugin/no-self-assertion: This assertion always passes. Assert an observable result from the code under test.", severity="warn")
 }

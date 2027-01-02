@@ -32,7 +32,7 @@ For each rule we ran Biome on the projects, drew up to 30 findings at random wit
 | `noConditionalExpect` | 1 of 30 | `off` | Narrowing a type after asserting it. |
 | `noJsxPropsBind` | 0 of 30 | `off` | Inline handlers that cost nothing measurable. |
 
-`noSkippedTests` and `noPrivateImports` are `error` with no score: they had no findings in the nine projects tried. [Tests](../tests/config.test.ts) cover one rejected and one accepted case each.
+`noSkippedTests` and `noPrivateImports` are `error` with no score: they had no findings in the nine projects tried. The [assertion tests](../tests/assertions.test.ts) and [import tests](../tests/imports.test.ts) cover accepted and rejected examples.
 
 ## What changes on upgrade
 

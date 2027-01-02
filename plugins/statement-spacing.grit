@@ -41,50 +41,41 @@ pattern bounded() {
   $list where { $count = length($list), $count <: r"^(?:[2-9]|[1-9][0-9])$" }
 }
 
-pattern gap($body, $items) {
-  $prev where {
-    // Structural matching can equate += and -=. Look up the sibling by
-    // exact source text and keep the original node as the rewrite target.
-    $exact = text($prev),
-    $items <: [..., $exact, $next, ...],
-    or {
-      $prev <: control(),
-      $next <: or {
-        control(),
-        JsReturnStatement(),
-        JsContinueStatement(),
-        JsBreakStatement()
-      },
-      and { $prev <: variable(), $next <: not variable() }
-    },
-    $prev <: spaced(body=$body)
-  }
-}
-
-pattern spaced($body) {
-  $prev where {
+pattern gap($body) {
+  or {
+    and { variable(),
+    before not variable() },
+    control(),
+    before or {
+      JsReturnStatement(),
+      JsContinueStatement(),
+      JsBreakStatement(),
+      control()
+    }
+  } as $prev where {
     // Require a unique statement, then one line break or none. Formatting would
     // expose a gap on a shared line, so fix it now. Plain line comments stay
     // attached to the next statement. Leave directives, block comments,
     // trailing comments and ambiguous boundaries for manual review.
+    // Match only the prefix of the remaining text, which can span the whole file.
     // Quoted strings do not support \n here, so the snippet holds real breaks.
     $parts = split($body, separator=$prev),
     $parts <: [$left, $right],
     or {
-      $right <: r"(?s)^[ \t]*(\r?\n)(?:[ \t]*//[^\r\n]*\r?\n)*[ \t]*[^ \t\r\n/}].*$"($newline),
+      $right <: includes r"^[ \t]*(\r?\n)(?:[ \t]*//[^\r\n]*\r?\n)*[ \t]*[^ \t\r\n/}]"($newline),
       and {
-        $right <: r"(?s)^[ \t]*[^ \t\r\n/}].*$",
+        $right <: includes r"^[ \t]*[^ \t\r\n/}]",
         $newline = `
 
 `
       }
     },
-    $right <: not r"(?s)^[ \t]*\r?\n(?:[ \t]*//[^\r\n]*\r?\n)*[ \t]*//[ \t]*(?:[@#/]|(?:biome|c8|cspell|deno|eslint|istanbul|node:|noinspection|oxlint|prettier|spell-checker|tslint|turbopack|v8|webpack)|[\w-]+-(?:disable|enable|expect|ignore)).*$",
+    $right <: not includes r"^[ \t]*\r?\n(?:[ \t]*//[^\r\n]*\r?\n)*[ \t]*//[ \t]*(?:[@#/]|(?:biome|c8|cspell|deno|eslint|istanbul|node:|noinspection|oxlint|prettier|spell-checker|tslint|turbopack|v8|webpack)|[\w-]+-(?:disable|enable|expect|ignore))",
     register_diagnostic(span=$prev, message="lint/plugin/statement-spacing: Add a blank line after this statement.", severity="warn", fix_kind="safe"),
     // Biome attaches every edit in a file to its first diagnostic. One
     // suppression could then block other fixes or let its own gap be edited.
     // Only report in files that suppress this plugin.
-    if (! $program <: r"(?s)^.*biome-ignore[^\r\n]*[ \t]lint(?:/plugin(?:/statement-spacing)?)?(?:[^/\w-].*)?$") {
+    if (! $program <: includes r"biome-ignore[^\r\n]*[ \t]lint(?:/plugin(?:/statement-spacing)?)?(?:[^/\w-]|$)") {
       $prev => `$prev$newline`
     }
   }
@@ -96,20 +87,17 @@ or {
     JsBlockStatement(statements=$items),
     JsCaseClause(consequent=$items),
     JsDefaultClause(consequent=$items)
-  } as $body where {
-    $items <: bounded(),
-    $items <: some gap(body=$body, items=$items)
-  },
-  // Biome never visits the module itself, so start from its first statement.
-  // Only imports and exports: they are never nested, and checking every nested
-  // statement is far slower. readability.js reports the other modules.
+  } as $body where { $items <: bounded(), $items <: some gap(body=$body) },
+  // Biome skips the module root. For its first item, "after" walks up to
+  // the module item list and sees the preceding directive list (even empty).
+  // Check that before loading all module items for every import and export.
   or {
     JsImport(),
     JsExport()
   } as $first where {
+    $first <: after [...],
     $program <: JsModule(items=$items),
-    $items <: [$first, ...],
     $items <: bounded(),
-    $items <: some gap(body=$program, items=$items)
+    $items <: some gap(body=$program)
   }
 }

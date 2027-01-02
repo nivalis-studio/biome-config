@@ -4,7 +4,8 @@
 	"description": "Configuration for biome",
 	"main": "./biome.json",
 	"imports": {
-		"#insights/report": "./scripts/insights/report.mjs"
+		"#insights/report": "./scripts/insights/report.mjs",
+		"#tests/consumer": "./tests/helpers/consumer.ts"
 	},
 	"license": "MIT",
 	"homepage": "https://github.com/nivalis-studio/biome-config#readme",

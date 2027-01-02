@@ -1,16 +1,23 @@
-// biome-ignore lint/correctness/noUndeclaredDependencies: Biome provides this module when it loads a plugin.
-import { ast, defineRule, registerDiagnostic } from '@biomejs/runtime/plugin';
+import {
+  ast,
+  defineRule,
+  nodeKinds,
+  registerDiagnostic,
+  // biome-ignore lint/correctness/noUndeclaredDependencies: Biome provides this module when it loads a plugin.
+} from '@biomejs/runtime/plugin';
 
 // Biome labels every plugin finding "plugin". Name the rule as biome-ignore expects it.
 const warn = (rule, node, message) =>
   registerDiagnostic(node, 'warning', `lint/plugin/${rule}: ${message}`);
 
 const assertions = ['TS_AS_EXPRESSION', 'TS_TYPE_ASSERTION_EXPRESSION'];
-const functions = new Set([
+const functions = nodeKinds(
   'JS_ARROW_FUNCTION_EXPRESSION',
   'JS_FUNCTION_EXPRESSION',
   'JS_METHOD_OBJECT_MEMBER',
-]);
+  'JS_GETTER_OBJECT_MEMBER',
+  'JS_SETTER_OBJECT_MEMBER',
+);
 const testFile = /(?:\.(?:test|spec)\.[cm]?[jt]sx?|[/\\]__tests__[/\\].*)$/;
 
 const unwrap = node => {
@@ -23,11 +30,11 @@ const unwrap = node => {
   return inner;
 };
 
-const hasFunction = node =>
-  functions.has(node.kind) || [...node.children()].some(hasFunction);
-
 const isPlainData = value =>
-  (value?.elements ?? value?.members)?.length > 0 && !hasFunction(value);
+  (value?.kind === 'JS_ARRAY_EXPRESSION' ||
+    value?.kind === 'JS_OBJECT_EXPRESSION') &&
+  (value.elements ?? value.members).length > 0 &&
+  value.descendants(functions).length === 0;
 
 // Undeclared globals have no type to narrow. In tests, a stub of a large
 // interface rarely has a better form, but plain data can be checked.
@@ -44,20 +51,19 @@ export const noDoubleAssertion = defineRule({
   run(node, { filePath }) {
     const inner = unwrap(node.expression);
 
-    if (
-      !assertions.includes(inner?.kind) ||
-      isAccepted(unwrap(inner.expression), filePath)
-    ) {
+    if (!assertions.includes(inner?.kind)) {
       return;
     }
 
+    const type = inner.ty;
+
     if (
-      inner.ty?.kind === 'TS_UNKNOWN_TYPE' ||
-      inner.ty?.kind === 'TS_ANY_TYPE'
+      (type?.kind === 'TS_UNKNOWN_TYPE' || type?.kind === 'TS_ANY_TYPE') &&
+      !isAccepted(unwrap(inner.expression), filePath)
     ) {
       warn(
         'noDoubleAssertion',
-        inner.ty,
+        type,
         'Replace the double assertion with a type guard or validation. For mocks, check the fixture against its response type.',
       );
     }
@@ -67,6 +73,8 @@ export const noDoubleAssertion = defineRule({
 const directive = /^\/(?:\/+|\*+)\s*@ts-expect-error\b[\s:-]*/;
 const blockEnd = /\*\/$/;
 const minDescription = 10;
+const placeholder =
+  /^(?:[\s.?!-]*|(?:todo|fixme|ignore|needed|because|explanation|reason|ok|temporary|false positive|intentional|typescript error|type error)[.!]?)$/i;
 
 const checkExpectError = comment => {
   if (!directive.test(comment.text)) {
@@ -78,11 +86,11 @@ const checkExpectError = comment => {
     .replace(blockEnd, '')
     .trim();
 
-  if (reason.length < minDescription) {
+  if (reason.length < minDescription || placeholder.test(reason)) {
     warn(
       'explainSuppressions',
       comment,
-      'Explain the expected TypeScript error in at least 10 characters, or fix the type and remove the directive.',
+      'Describe the specific TypeScript error in at least 10 characters, or fix the type and remove the directive.',
     );
   }
 };
@@ -90,9 +98,6 @@ const checkExpectError = comment => {
 const suppression =
   /^\/(?:\/|\*)\s*biome-ignore(?:-all|-start)?\s+([^:]+):(.*)$/s;
 const blanket = /(?:^|\s)lint(?:\/[a-zA-Z]+)?(?=\s|$)/;
-const placeholder =
-  /^(?:[\s.?!-]*|todo|fixme|ignore|needed|because|explanation|reason|ok|temporary|false positive)$/i;
-
 const suppressionIssue = text => {
   const match = suppression.exec(text);
 
