@@ -13,8 +13,32 @@ pattern control() {
     JsTryFinallyStatement(),
     JsBlockStatement(),
     JsFunctionDeclaration(),
-    JsClassDeclaration()
+    JsClassDeclaration(),
+    JsExport(export_clause=or {
+      JsFunctionDeclaration(),
+      JsClassDeclaration(),
+      JsExportDefaultDeclarationClause(declaration=or {
+        JsFunctionExportDefaultDeclaration(),
+        JsClassExportDefaultDeclaration()
+      }),
+      TsExportDeclareClause(declaration=JsClassDeclaration())
+    })
   }
+}
+
+pattern variable() {
+  or {
+    JsVariableStatement(),
+    JsExport(export_clause=or {
+      JsVariableDeclarationClause(),
+      TsExportDeclareClause(declaration=JsVariableDeclarationClause())
+    })
+  }
+}
+
+// Bound the sibling search to 2–99 statements, even on generated input.
+pattern bounded() {
+  $list where { $count = length($list), $count <: r"^(?:[2-9]|[1-9][0-9])$" }
 }
 
 pattern gap($body, $items) {
@@ -31,8 +55,14 @@ pattern gap($body, $items) {
         JsContinueStatement(),
         JsBreakStatement()
       },
-      and { $prev <: JsVariableStatement(), $next <: not JsVariableStatement() }
+      and { $prev <: variable(), $next <: not variable() }
     },
+    $prev <: spaced(body=$body)
+  }
+}
+
+pattern spaced($body) {
+  $prev where {
     // Require a unique statement, then one line break or none. Formatting would
     // expose a gap on a shared line, so fix it now. Plain line comments stay
     // attached to the next statement. Leave directives, block comments,
@@ -61,11 +91,25 @@ pattern gap($body, $items) {
 }
 
 or {
-  JsFunctionBody(statements=$items),
-  JsBlockStatement(statements=$items)
-} as $body where {
-  // Bound the sibling search to 2–99 statements, even on generated input.
-  $count = length($items),
-  $count <: r"^(?:[2-9]|[1-9][0-9])$",
-  $items <: some gap(body=$body, items=$items)
+  or {
+    JsFunctionBody(statements=$items),
+    JsBlockStatement(statements=$items),
+    JsCaseClause(consequent=$items),
+    JsDefaultClause(consequent=$items)
+  } as $body where {
+    $items <: bounded(),
+    $items <: some gap(body=$body, items=$items)
+  },
+  // Biome never visits the module itself, so start from its first statement.
+  // Only imports and exports: they are never nested, and checking every nested
+  // statement is far slower. readability.js reports the other modules.
+  or {
+    JsImport(),
+    JsExport()
+  } as $first where {
+    $program <: JsModule(items=$items),
+    $items <: [$first, ...],
+    $items <: bounded(),
+    $items <: some gap(body=$program, items=$items)
+  }
 }
