@@ -28,9 +28,9 @@ Run `pnpm exec biome check --reporter=concise <files>` on the files you edited. 
 
 Biome labels every bundled plugin finding `plugin`, so each message starts with its rule, such as `lint/plugin/noDoubleAssertion`. Copy that name into `biome-ignore` to silence one rule. A bare `lint/plugin` silences all of them on that line.
 
-The bundled plugins emit warnings. Inside functions and blocks, `biome check --write` inserts blank lines around control flow, after a group of declarations and before `return`, `break` or `continue`. Consecutive variable declarations stay together.
+The bundled plugins emit warnings. `biome check --write` inserts blank lines around control flow, after a group of declarations and before `return`, `break` or `continue`. It works inside functions, blocks and `switch` cases, and at module scope in files that start with an `import` or `export`. Consecutive variable declarations stay together.
 
-The fix requires a unique preceding statement, followed by the next statement on the same line or after a single line break. Plain `//` comments stay attached to the statement below them. Review gaps at module scope, in `switch` cases, after directives, around other comments, suppressions or repeated statements, and in bodies with 100 or more direct statements manually. The size limit bounds the work Biome does when searching for adjacent statements.
+The fix requires a unique preceding statement, followed by the next statement on the same line or after a single line break. Plain `//` comments stay attached to the statement below them. Review gaps in other modules, after directives, around other comments, suppressions or repeated statements, and in bodies with 100 or more direct statements manually. The size limit bounds the work Biome does when searching for adjacent statements.
 
 To keep one gap closed, put `// biome-ignore <rule>: <reason>` on the line above the reported one, with the rule named in the message. The rest of that file then gets warnings without automatic spacing, because Biome cannot skip a single spacing edit.
 

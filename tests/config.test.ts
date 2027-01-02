@@ -318,6 +318,48 @@ last\`;
   expect(readFileSync(join(cwd, file), 'utf8')).toBe(expected);
 });
 
+test('space module statements and switch cases, keeping exported declarations together', () => {
+  const file = 'module.ts';
+  const expected = `import { read } from 'store';
+const first = read(1);
+export const second = read(2);
+
+type Row = string;
+send(first);
+
+if (second) {
+  send(second);
+}
+
+export function load(row: Row) {
+  switch (row) {
+    case 'a':
+      send(row);
+
+      break;
+    default: {
+      send(first, row);
+    }
+  }
+}
+
+send(load);
+`;
+  const source = expected.replaceAll('\n\n', '\n');
+
+  expect(pluginLines(lint(file, source))).toHaveLength(5);
+  run(file, 'lint', '--write');
+  expect(readFileSync(join(cwd, file), 'utf8')).toBe(expected);
+  expect(pluginLines(run(file, 'lint'))).toEqual([]);
+
+  // Without a leading import or export, the gap is reported but not edited.
+  const script = 'const first = read(1);\nsend(first);\n';
+
+  expect(pluginLines(lint(file, script))).toEqual([2]);
+  run(file, 'lint', '--write');
+  expect(readFileSync(join(cwd, file), 'utf8')).toBe(script);
+});
+
 test('warn without rewriting repeated statements or trailing comments', () => {
   const file = 'ambiguous.ts';
   const source = `export function visit() {

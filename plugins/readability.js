@@ -71,12 +71,32 @@ const cleanGap =
 const directiveGap =
   /^[ \t]*\r?\n(?:[ \t]*\/\/[^\r\n]*\r?\n)*[ \t]*\/\/[ \t]*(?:[@#/]|(?:biome|c8|cspell|deno|eslint|istanbul|node:|noinspection|oxlint|prettier|spell-checker|tslint|turbopack|v8|webpack)|[\w-]+-(?:disable|enable|expect|ignore))/;
 
+const fixableBodies = new Set([
+  'JS_BLOCK_STATEMENT',
+  'JS_CASE_CLAUSE',
+  'JS_DEFAULT_CLAUSE',
+  'JS_FUNCTION_BODY',
+  'JS_MODULE',
+]);
+
+// statement-spacing.grit only fixes modules that start with one of these.
+const moduleStarts = new Set(['JS_EXPORT', 'JS_IMPORT']);
+
 // Empty when no gap in this list can be fixed.
-const fixableSource = ({ parent: body }) =>
-  (body?.kind === 'JS_FUNCTION_BODY' || body?.kind === 'JS_BLOCK_STATEMENT') &&
-  body.statements.length <= maxFixableStatements
-    ? body.text
-    : '';
+const fixableSource = list => {
+  const body = list.parent;
+  const statements = [...list.children()];
+
+  if (
+    !fixableBodies.has(body?.kind) ||
+    statements.length > maxFixableStatements ||
+    (body.kind === 'JS_MODULE' && !moduleStarts.has(statements[0]?.kind))
+  ) {
+    return '';
+  }
+
+  return body.text;
+};
 
 const canFixGap = (source, previous) => {
   if (!(previous && source)) {
