@@ -42,6 +42,9 @@ To keep one gap closed, put `// biome-ignore <rule>: <reason>` on the line above
 | A short `@ts-expect-error` explanation              | Fix the type or describe the specific expected error in at least ten characters. The check measures length, so review the explanation too.                    |
 | Identical values in `expect(...).toBe(...)` | Assert something the system under test actually produced. The check covers simple identifiers, booleans, null, unsigned decimal integers and simple quoted strings in tests. It skips repeated function calls. |
 | A function that only forwards its arguments | Call the target directly if the wrapper is internal. If callers depend on its name, keep it and declare its return type, which clears the warning. In JavaScript, use a JSDoc `@returns` or `@type` tag. The rule skips method calls, callbacks, explicitly typed adapters and HTTP handlers in route files. |
+| Four directly nested calls | Name a useful intermediate value near its use. Preserve short-circuiting and evaluation order. The outer three calls must each be a simple function name with one argument. An enclosing `expect` does not count. |
+| Three or more chained calls in a `for…of` source | Give the collection a name just before the loop. Keep lazy iterators lazy and preserve any `await`. |
+| A trailing `if` guarding more than three statements in a loop | Consider an early `continue` if the inverted condition is easy to read. Keep short updates together. |
 | An identity map or repeated spread field | Check whether a copy, getter or projection is necessary before simplifying. |
 | An unexplained `catch { return; }` | Handle the expected failure and propagate others, or document why every failure is safe to ignore. |
 | A placeholder like `throw new Error('Not implemented')` | Implement the behavior or describe the specific unsupported operation. |
