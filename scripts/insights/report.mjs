@@ -118,8 +118,15 @@ export const buildReport = (records, sharedRules, now = Date.now()) => {
         left.rule.localeCompare(right.rule),
     );
 
+  // Older artifacts can still list rules we've enabled since the run.
+  const disabled = collect('candidates').filter(({ rule }) => {
+    const [group, name] = rule.split('/');
+    const shared = sharedRules[group]?.[name];
+
+    return (shared?.level ?? shared ?? 'off') === 'off';
+  });
   const candidates = Object.entries(
-    Object.groupBy(collect('candidates'), ({ rule }) => rule),
+    Object.groupBy(disabled, ({ rule }) => rule),
   ).map(([rule, rows]) => ({
     hits: rows.reduce((total, row) => total + row.hits, 0),
     rule,
