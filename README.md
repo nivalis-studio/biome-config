@@ -136,7 +136,8 @@ Running `pnpm lint` fails on errors.
 - `pnpm lint` – run Biome in check mode.
 - `pnpm lint:fix` – run Biome with `--write` to apply safe fixes.
 - `pnpm insights` – download the insights of every repo and write one report.
-- `pnpm test` – test the packed config in a temporary consumer and run the Insights tests.
+- `node scripts/benchmark.mjs <consumer> [files...]` – [measure the cost of the bundled plugins](docs/linter-benchmarks.md#bundled-plugin-cost) in a temporary worktree.
+- `pnpm test` – pack the config once, run each [test suite](tests/) in an isolated consumer, then check Insights.
 
 ## CI and insights
 

@@ -4,7 +4,7 @@
 
 **30 December 2026 · Keep Biome as the shared check.** Consider Oxlint if a consumer can demonstrate a recurring missed diagnostic or a material CI bottleneck. Use ESLint as a reference for rule behavior only. None of the vendor timings below measures our full workflow.
 
-Our [lint script](../package.json) runs [`biome check`](https://biomejs.dev/reference/cli/#biome-check), which combines linting, formatting and assists. Our [configuration](../biome.json) enables React, Next.js and project rules, organizes imports and treats [floating promises](https://biomejs.dev/linter/rules/no-floating-promises/) and [misused promises](https://biomejs.dev/linter/rules/no-misused-promises/) as errors. Both promise rules activate Biome's project scanner and type inference. A single-file syntax benchmark misses that cost.
+Our [lint script](../package.json) runs [`biome check`](https://biomejs.dev/reference/cli/#biome-check), which combines linting, formatting and assists. Our [configuration](../biome.json) enables React, Next.js and project rules and treats [floating promises](https://biomejs.dev/linter/rules/no-floating-promises/) and [misused promises](https://biomejs.dev/linter/rules/no-misused-promises/) as errors. Both promise rules activate Biome's project scanner and type inference. A single-file syntax benchmark misses that cost.
 
 ## Oxlint with the old Nivalis plugins
 
@@ -327,3 +327,140 @@ bulk {
 ~~~
 
 </details>
+
+## Bundled plugin cost
+
+Run from the preset checkout against a trusted Git repository whose root configuration extends `@nivalis/biome-config`. Use paths relative to that repository for a smaller check.
+
+```sh
+node scripts/benchmark.mjs ../nextjs-template
+ROUNDS=21 ISOLATE=1 node scripts/benchmark.mjs ../nextjs-template src/lib/json-ld.tsx
+```
+
+The script uses the consumer's committed HEAD in a temporary worktree and copies the current preset from disk. It preserves nested Biome configurations and does not install application dependencies. This is a timing comparison. Missing dependencies can affect type inference and the number of findings. Confirm that the consumer actually loads the preset before interpreting a zero difference.
+
+One warm-up runs the full preset. Each measured round rotates the starting configuration. All four variants keep native rules enabled. They load no bundled plugins, JavaScript only, all plugins, or GritQL only. `ISOLATE=1` adds a run for each plugin file on its own. Some files export several rules. Timing a plugin alone does not measure the cost of each of its rules. In particular, the spacing plugins share responsibility for reporting gaps, so an isolated run can miss some findings.
+
+The JSON output includes individual samples, wall time including startup and scanning, and the lint time reported by Biome. Use the same CLI and file set for both sides of a comparison. The default seven rounds are useful for a median. With fewer than 20 samples the nearest-rank p95 is the slowest run. Neither metric measures editor latency.
+
+### January 2027 measurements
+
+Before the GritQL change below, we measured two consumer snapshots with Biome 2.6.12 over five rotating rounds on full repositories. The figures below are median milliseconds from Biome's lint timer. The wall time columns include the scanner and process startup using the native binary directly. The reusable script launches the local Biome shim, so expect a small additional startup cost.
+
+| Files | Native | With JS | With GritQL | With both | Native wall | Full wall |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2,373 | 401 | 477 | 524 | 635 | 656 | 927 |
+| 7,462 | 2,406 | 2,860 | 3,446 | 4,016 | 3,231 | 4,865 |
+
+For each project, seven alternating runs on one TypeScript test file and ten adjacent TypeScript files gave the following medians. These are CLI lint timings in milliseconds.
+
+| Project size | One file native | One file full | Ten files native | Ten files full |
+| ---: | ---: | ---: | ---: | ---: |
+| 2,373 | 28 | 30 | 33 | 35 |
+| 7,462 | 58 | 63 | 119 | 131 |
+
+The larger repository had 855 fixable spacing diagnostics and no self-assertion findings. A lack of findings does not imply a free check. Machine load varied during the runs. Use these numbers to prioritize investigations and repeat the comparison before attributing a small change to a particular edit.
+
+### Spacing experiment
+
+On the larger snapshot, three additional rounds of isolated plugin runs put the median lint time at 2,064 ms for native rules alone, 2,899 ms with statement spacing, 2,304 ms with readability, 2,256 ms with type safety and 2,162 ms with self-assertions. These short runs varied considerably. They pointed to the spacing rule as the first place to investigate.
+
+The GritQL rule now uses `before` to find the next sibling directly. Previously, for each statement, it searched the entire list by matching text. The existing uniqueness check still protects the edit itself.
+
+For a more focused comparison we disabled the shared native rules and overrides, leaving only the spacing plugin plus consumer-specific settings. This changes which files are checked, so compare only within a row. Five alternating runs gave these median lint times.
+
+| Files | Text search | Direct sibling | Difference |
+| ---: | ---: | ---: | ---: |
+| 2,582 | 202 ms | 183 ms | −19 ms |
+| 8,191 | 1,270 ms | 1,154 ms | −116 ms |
+
+We also compared full diagnostic records against the pre-optimization branch on all 9,835 files. There were no differences. With only the spacing plugin enabled, both versions produced byte-identical edits on copies of all 251 files with spacing fixes, and a second write changed no files.
+
+### Final full-preset check
+
+With direct sibling matching in place, five alternating rounds gave these medians. Wall time exceeded the working targets of 100 ms and 200 ms of overhead. The comparison includes all bundled plugins. It cannot attribute the difference to any single rule.
+
+| Files | Native lint | Full lint | Native wall | Full wall | Extra wall time |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2,373 | 402 ms | 611 ms | 666 ms | 912 ms | 246 ms |
+| 7,462 | 2,235 ms | 3,665 ms | 3,114 ms | 4,626 ms | 1,512 ms |
+
+### Can JavaScript handle spacing alone?
+
+Keep the GritQL rewrite on Biome 2.6.12. We tested a JavaScript-only spacing prototype outside the package. The public [runtime types](https://unpkg.com/@biomejs/runtime@2.6.12/plugin.d.ts) expose leading and trailing trivia for reading. Token and node replacements preserve that trivia. There is no operation to insert a newline into it. In CLI probes, the factory rejected both a newline token and a semicolon token with an extra newline in its spelling.
+
+For timing only, a prototype replaced the preceding statement's final token with an identifier containing that token's text and a line break. The resulting source can parse, but a semicolon or closing brace is not an identifier. This relies on the runtime accepting a token of the wrong kind. It is unsuitable for a safe fix.
+
+A single JavaScript rule also broke existing suppressions. The name printed in a diagnostic does not determine the rule that Biome suppresses. A second version used two JavaScript rule exports in the same file, preserving both `statement-spacing` and `paddingBetweenStatements` and the existing file-wide behavior for suppressed gaps. The two exports visit statement lists separately.
+
+With the second version, the 46 packed preset tests passed. Categories, messages, severities and locations matched on 9,835 files. For write checks we copied the 251 files with spacing fixes into isolated folders, retained file extensions and used the shared preset without consumer overrides. Both implementations produced byte-identical output after two passes of `biome check --write`. The second pass changed zero files in both variants. Other lint errors remained in those isolated copies.
+
+Revisit this if Biome exposes a supported whitespace or text-range edit. Verify existing suppressions, CRLF, inline and leading comments, directives, compact code, multiple edits per file and convergence before changing the default.
+
+Median wall times for the compatible prototype, in milliseconds. Full lint used five rotating rounds and the same consumer snapshots as above. Write timings covered only the files with spacing fixes, restoring original input each time. We discarded a warm-up and timed three alternating rounds. Compare variants within each row because machine load varied.
+
+| Operation | Files | Native rules only | Current preset | JS spacing prototype |
+| --- | ---: | ---: | ---: | ---: |
+| Full lint | 2,373 | 742 | 1,008 | 898 |
+| Full lint | 7,462 | 3,577 | 5,514 | 4,400 |
+| Check and write | 15 | — | 69 | 100 |
+| Check and write | 236 | — | 919 | 1,023 |
+
+The prototype reduced full lint time but remained above both overhead targets. Writing fixes was slower on both subsets. The prototype was discarded.
+
+### Second GritQL pass on Biome 2.6.12
+
+This comparison starts from the direct sibling implementation above. The new pattern checks the next node only when needed and tests the prefix of the gap with `includes` instead of matching the entire remaining text. At module scope it checks `after [...]` before loading the module items. The first import or export follows a directive list, even when that list is empty. This relies on Biome's [previous-node traversal](https://github.com/biomejs/biome/blob/691c06857888c5107cf320e5441cf38f5b6ec0dc/crates/biome_grit_patterns/src/grit_target_node.rs#L393-L400). Recheck the module-start fixtures when upgrading Biome.
+
+| Files | Previous wall median | New wall median | Median paired change |
+| ---: | ---: | ---: | ---: |
+| 2,582 | 218 ms | 211 ms | −7 ms |
+| 8,191 | 1,167 ms | 1,077 ms | −60 ms |
+
+The focused setup used seven alternating pairs on each snapshot with only the spacing plugin, keeping the consumer configuration. The new pattern was faster in all 14 pairs. The median of differences compares runs within each pair and can differ from subtracting two medians.
+
+With the full preset over five pairs the median paired change was +56 ms on 2,373 files and −63 ms on 7,462 files. Both projects had runs in either direction. The focused result did not translate into a consistent full-preset speedup.
+
+Two substantial costs remain. Biome [allocates a string for each fragment of a split](https://github.com/biomejs/biome/blob/691c06857888c5107cf320e5441cf38f5b6ec0dc/crates/biome_grit_patterns/src/grit_built_in_functions.rs#L515-L522) and [rebuilds rewritten source](https://github.com/biomejs/biome/blob/691c06857888c5107cf320e5441cf38f5b6ec0dc/crates/biome_grit_patterns/src/grit_query.rs#L313-L339). Removing the uniqueness check would change how repeated statements are handled. We kept that guard and the 99-statement limit.
+
+In a separate five-pair focused run, aggregate user and system CPU time fell in all ten pairs. Median CPU time went from 2,144 to 2,058 ms on the smaller snapshot and from 12,796 to 12,014 ms on the larger one. CPU time sums work across threads.
+
+Full diagnostic records matched on all 9,835 files. On copies of the 251 affected files, both spacing-only `lint --write` and full-preset `check --write` gave byte-identical results between versions, with zero files changed on the second pass. Other lint errors remained in the isolated full-preset fixtures.
+
+## Native statement spacing experiment
+
+The local `research/statement-spacing` branch is based on [Biome 2.6.12](https://github.com/biomejs/biome/tree/691c06857888c5107cf320e5441cf38f5b6ec0dc). It adds an opt-in JavaScript and TypeScript rule, `lint/nursery/useBlankLineBetweenStatements`. The published CLI does not have this rule. Keep the existing plugins enabled for consumers of the published package.
+
+The native check walks statement lists and module item lists directly. It can edit repeated statements and lists of more than 99 items. Each edit belongs to one diagnostic, so suppressing one gap leaves other edits available. The diagnostic names the boundary, for example a group of variable declarations or a return statement. When splitting a line could change the scope of a directive, the rule reports the gap and withholds the fix. For compact statements it looks up to 128 tokens in each direction for line boundaries. A file with a counted coverage directive receives no automatic spacing edits.
+
+### Comparison
+
+Build the prototype with `cargo rustc --release --locked -p biome_cli --bin biome -- -C lto=thin`. Use the same binary for all three variants of the shared preset on detached consumer worktrees. Retain the consumer overrides and all unrelated plugins.
+
+- **Baseline** removes `statement-spacing.grit` and the spacing rule and helpers in `readability.js`.
+- **Native** adds the Rust rule at warning level to the baseline, using the same file patterns as the GritQL plugin.
+- **Plugins** uses the full shared preset with its original spacing checks.
+
+For timings, run `biome lint --reporter=json --max-diagnostics=0 .`, discard one warm-up per variant and rotate the starting variant over six rounds. CPU time sums user and system time across threads. Wall time includes process startup and contention from other work on the machine.
+
+| Files | Baseline CPU | Native CPU | Plugin CPU | Median paired wall change vs baseline | Median paired wall change vs plugins |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2,373 | 6,603 ms | 6,689 ms | 8,133 ms | +138 ms | −54 ms |
+| 7,462 | 35,357 ms | 35,745 ms | 44,966 ms | +560 ms | −1,219 ms |
+
+The CPU columns are medians. Wall changes use the median of the six within-round differences. Negative values favor the native rule. The native version consumed less CPU than the plugins in all twelve pairs. It finished sooner in four of six rounds on each project. Wall time varied substantially, including a 6.6 s outlier in the smaller project's paired differences. These measurements do not establish a 200 ms wall-time budget on the larger project.
+
+For correctness, collect all diagnostics in separate runs. Across 9,835 files the two implementations identified the same 1,438 gaps. To compare locations, match the end of the previous statement or the start of its attached comment to the next statement, allowing only comments and whitespace between anchors. The smaller project had 170 gaps across 68 files. The larger one had 1,268 across 403 files.
+
+With only the native rule enabled on copies of the 471 affected files, `lint --write` changed all 471 and a second pass changed none. Removing whitespace from the before and after text yielded identical strings. This check alone cannot establish semantic equivalence. The isolated experiment also reported 715 unused suppressions because the unrelated rules were disabled.
+
+### Full preset with automatic fixes
+
+Run `biome check --write` twice on the affected files with each preset, restoring the original files between variants. Keep import organization, JSX attribute sorting and type import fixes enabled. Count only spacing diagnostics in the results below.
+
+| Files | Initial gaps | Remaining with plugins | Remaining with native rule | Files changed on second native pass |
+| ---: | ---: | ---: | ---: | ---: |
+| 68 | 170 | 103 | 0 | 0 |
+| 403 | 1,268 | 413 | 0 | 0 |
+
+All 516 remaining plugin diagnostics came from `paddingBetweenStatements`. The two variants produced different output in 233 files. Removing blank lines made the outputs byte-for-byte identical. Other lint diagnostics remained in both variants.
