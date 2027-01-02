@@ -513,7 +513,7 @@
 				"noUndeclaredDependencies": "warn",
 				"noProcessGlobal": "off",
 				"noNodejsModules": "off",
-				"noPrivateImports": "off",
+				"noPrivateImports": "error",
 				"useImportExtensions": "off",
 				"useUniqueElementIds": "off",
 				"noUnresolvedImports": "off",
@@ -539,7 +539,7 @@
 					"options": { "max": 35 }
 				},
 				"noSharedBranchCode": "warn",
-				"useReactCompiler": "warn",
+				"useReactCompiler": "off",
 				"noTailwindConflictingClasses": "warn",
 				"useExhaustiveSwitchCases": "error",
 				"noFloatingPromises": "error",
@@ -707,7 +707,7 @@
 				"useGraphqlNamingConvention": "error",
 				"useImportType": "error",
 				"useLiteralEnumMembers": "error",
-				"noMagicNumbers": { "level": "warn", "options": {} },
+				"noMagicNumbers": "off",
 				"useNodeAssertStrict": "error",
 				"useReadonlyClassProperties": "error",
 				"useSelfClosingElements": "error",
@@ -735,6 +735,7 @@
 
 				"noShadow": "error",
 				"noUnnecessaryConditions": "off",
+				"noSkippedTests": "error",
 				"noArrayIndexKey": "error",
 				"noCommentText": "error",
 				"noDuplicateJsxProps": "error",
@@ -805,7 +806,8 @@
 			"performance": {
 				"preset": "recommended",
 
-				"noAwaitInLoops": "error",
+				"noAwaitInLoops": "off",
+				"noJsxPropsBind": "off",
 				"noAccumulatingSpread": "error",
 				"noBarrelFile": "error",
 				"noDelete": "error",
@@ -866,6 +868,24 @@
 		},
 		{
 			"includes": [
+				"**/*.{ts,tsx,js,jsx,cts,mts,cjs,mjs}",
+				"!**/*.{test,spec,mock,stories}.*",
+				"!**/*.d.{ts,cts,mts}",
+				"!**/{__tests__,__mocks__,fixtures}/**"
+			],
+			"linter": {
+				"rules": {
+					"style": {
+						"noExcessiveLinesPerFile": {
+							"level": "warn",
+							"options": { "maxLines": 1000 }
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": [
 				"**/*.{test,spec}.{ts,tsx,js,jsx,cts,mts,cjs,mjs}",
 				"**/__tests__/**/*"
 			],
@@ -877,12 +897,12 @@
 					"suspicious": {
 						"noConsole": "off",
 						"noExplicitAny": "warn",
-						"useExpect": "warn",
-						"noConditionalExpect": "warn",
+						"useExpect": "off",
+						"noConditionalExpect": "off",
 						"noPlaywrightWaitForTimeout": "warn"
 					},
-					"style": {
-						"noMagicNumbers": "off"
+					"nursery": {
+						"noUnsafeReturn": "off"
 					}
 				}
 			}

@@ -51,7 +51,9 @@ To keep one gap closed, put `// biome-ignore <rule>: <reason>` on the line above
 | `Don't use console` (`noConsole`) | Biome's message does not list the exceptions: `console.warn`, `console.error` and `console.debug` are allowed. `scripts/`, `bin/` and tests allow every method. For another command-line folder, turn the rule off in `overrides`. |
 | A lint group suppression or placeholder reason | Use the narrowest applicable rule and describe the actual constraint. A blanket `biome-ignore lint` can silence the plugin itself. |
 
-Native rules also warn about unsafe member access and returns, duplicated branches, React Compiler issues, conflicting Tailwind utilities and missing iframe sandboxes. Tests keep their console and magic number exceptions. Explicit `any`, missing or conditional assertions and fixed Playwright waits now get review warnings.
+Native rules also warn about unsafe member access and returns, duplicated branches, conflicting Tailwind utilities, missing iframe sandboxes and source files over 1,000 lines. Tests may use the console and return `any`. Explicit `any` and fixed Playwright waits get review warnings there. Skipped tests and imports of exports marked `@private` are errors.
+
+[Are the findings right?](docs/rule-precision.md) explains why rules such as `noMagicNumbers`, `noAwaitInLoops` and `useReactCompiler` are off.
 
 Review functions with more than 35 statements or more than three nested control-flow blocks. Prefer guard clauses or extract a coherent operation when it helps the reader. A warning alone is insufficient reason to split a function. Use explicit length and size comparisons.
 
