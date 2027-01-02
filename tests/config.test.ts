@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path';
 
 const cwd = mkdtempSync(join(tmpdir(), 'nivalis-consumer-'));
 const biome = resolve('node_modules/.bin/biome');
+const importTemplate = /(?<=```json\n)[^`]*"moment"[^`]*(?=```)/;
 
 beforeAll(() => {
   // Test the npm file list and package-relative plugin resolution together.
@@ -228,6 +229,35 @@ test('consumers can disable the import rule while keeping the other defaults', (
     'lint/style/noRestrictedImports',
   );
   expect(pluginLines(findings)).toEqual([2]);
+});
+
+test('the README import template adds messages and keeps the relative import rule', () => {
+  const [template] =
+    readFileSync('README.md', 'utf8').match(importTemplate) ?? [];
+
+  if (!template) {
+    throw new Error('README.md has no import template');
+  }
+
+  writeFileSync(join(cwd, 'template.json'), template);
+  writeFileSync(
+    join(cwd, 'template.ts'),
+    `import 'moment';
+import '@/server/db';
+import './sibling';
+import '@/lib/utils';
+`,
+  );
+
+  const findings = run(
+    'template.ts',
+    'lint',
+    '--config-path=template.json',
+  ).filter(d => d.category === 'lint/style/noRestrictedImports');
+
+  expect(
+    findings.map(d => d.location.start.line).sort((a, b) => a - b),
+  ).toEqual([1, 2, 3]);
 });
 
 test('keep declarations together and comments attached to the following statement', () => {

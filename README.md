@@ -76,6 +76,40 @@ For a project that needs relative imports, turn off the import restriction local
 }
 ```
 
+To restrict more imports with your own message, copy the relative import entry too. Your `noRestrictedImports` replaces the preset's.
+
+```json
+{
+  "extends": ["@nivalis/biome-config"],
+  "linter": {
+    "rules": {
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "moment": "Use date-fns, which the rest of the project uses."
+            },
+            "patterns": [
+              {
+                "group": [".", "..", "./**", "../**"],
+                "message": "Use the project alias (such as @/) or a package import instead of a relative path."
+              },
+              {
+                "group": ["@/server/**"],
+                "message": "Call the API client from the browser. Server modules can expose secrets."
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+Say what to use instead in each message: agents follow it. To limit a pattern to some files, put the rule in `overrides`.
+
 In a monorepo, give nested configs `"extends": "//"` so they inherit the root config. A nested config that extends `@nivalis/biome-config` again resets the root’s overrides.
 
 ## Project scripts
